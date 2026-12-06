@@ -1,5 +1,7 @@
 # Threads Hunter — Local Browser Automation & Pain-Point Radar
 
+![Threads Hunter Dashboard](docs/dashboard-preview.png)
+
 Công cụ tự động hóa trình duyệt cục bộ (Windows + Playwright) giúp săn bài viết **Viral** và **Nỗi đau / Nhu cầu tìm công cụ** trên `threads.com`, lưu trữ chống trùng lặp bằng SQLite, quản lý trực quan qua Web Dashboard chuẩn Linear Dark Mode và đẩy thông báo tức thì về Telegram.
 
 ---

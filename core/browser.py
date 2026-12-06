@@ -1,19 +1,27 @@
+import os
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from dotenv import load_dotenv
 from playwright.sync_api import Page, sync_playwright
 
-DEFAULT_PROFILE_DIR = Path("C:/threads_profile")
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def get_default_profile_dir() -> Path:
+    load_dotenv()
+    raw = os.getenv("CHROME_PROFILE_PATH", "").strip()
+    return Path(raw) if raw else (BASE_DIR / "browser_profile")
 
 
 @contextmanager
 def open_browser(
-    profile_dir: Path | str = DEFAULT_PROFILE_DIR,
+    profile_dir: Path | str | None = None,
     headless: bool = False,
 ) -> Iterator[Page]:
     """Open Chrome (fallback to Chromium) with a persistent profile to keep login sessions."""
-    profile_path = Path(profile_dir)
+    profile_path = Path(profile_dir) if profile_dir else get_default_profile_dir()
     profile_path.mkdir(parents=True, exist_ok=True)
 
     launch_kwargs = {
