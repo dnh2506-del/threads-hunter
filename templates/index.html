@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Threads Hunter • Bảng điều khiển</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%2309090b' stroke='%23ffffff' stroke-opacity='0.18' stroke-width='1.2'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23fafafa' stroke-opacity='0.22' stroke-width='1.2'/%3E%3Ccircle cx='16' cy='16' r='5.2' fill='none' stroke='%23fafafa' stroke-opacity='0.45' stroke-width='1.2'/%3E%3Cpath d='M16 16 L23.5 9.5' stroke='%23fafafa' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='23.5' cy='9.5' r='1.7' fill='%23fafafa'/%3E%3Ccircle cx='16' cy='16' r='1.8' fill='%23fafafa'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,12 +14,14 @@
     tailwind.config = { theme: { extend: { fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"] } } } };
   </script>
   <style>
+    html, body, button, a, input, select { touch-action: manipulation; }
     body { font-family: "Inter", ui-sans-serif, system-ui, "Segoe UI", sans-serif; background: #09090b; color: #e4e4e7; -webkit-font-smoothing: antialiased; }
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     input[type="number"] { -moz-appearance: textfield; }
     .card { background: #111113; border: 1px solid rgba(255,255,255,.10); border-radius: 12px; }
-    .field { background: #09090b; border: 1px solid rgba(255,255,255,.10); border-radius: 8px; padding: 8px 12px; font-size: 14px; color: #fafafa; outline: none; transition: border-color .15s; }
+    .field { background: #09090b; border: 1px solid rgba(255,255,255,.10); border-radius: 8px; padding: 8px 12px; font-size: 16px; color: #fafafa; outline: none; transition: border-color .15s; }
+    @media (min-width: 768px) { .field { font-size: 14px; } }
     .field:focus { border-color: rgba(255,255,255,.35); }
     .field::placeholder { color: #52525b; }
     .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.10); color: #d4d4d8; background: transparent; transition: background .15s, color .15s; white-space: nowrap; }
@@ -34,10 +36,12 @@
     .preset { font-size: 12px; font-weight: 500; padding: 5px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,.10); color: #a1a1aa; background: #111113; transition: all .15s; }
     .preset:hover { color: #fafafa; border-color: rgba(255,255,255,.25); }
     .preset.active { background: #fafafa; color: #09090b; border-color: #fafafa; }
-    .stepper { display: inline-flex; align-items: center; background: #111113; border: 1px solid rgba(255,255,255,.10); border-radius: 8px; overflow: hidden; height: 38px; }
-    .stepper button { width: 32px; height: 100%; display: flex; align-items: center; justify-content: center; color: #a1a1aa; transition: background .15s, color .15s; }
+    .stepper { display: inline-flex; align-items: center; background: #111113; border: 1px solid rgba(255,255,255,.10); border-radius: 8px; overflow: hidden; height: 40px; }
+    @media (min-width: 768px) { .stepper { height: 38px; } }
+    .stepper button { width: 34px; height: 100%; display: flex; align-items: center; justify-content: center; color: #a1a1aa; transition: background .15s, color .15s; flex-shrink: 0; }
     .stepper button:hover { background: rgba(255,255,255,.06); color: #fafafa; }
-    .stepper input { width: 46px; text-align: center; background: transparent; color: #fafafa; font-size: 14px; outline: none; border-left: 1px solid rgba(255,255,255,.08); border-right: 1px solid rgba(255,255,255,.08); height: 100%; }
+    .stepper input { flex: 1; min-width: 0; width: 46px; text-align: center; background: transparent; color: #fafafa; font-size: 16px; outline: none; border-left: 1px solid rgba(255,255,255,.08); border-right: 1px solid rgba(255,255,255,.08); height: 100%; }
+    @media (min-width: 768px) { .stepper input { flex: 0 0 auto; font-size: 14px; } }
     .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.10); color: #d4d4d8; white-space: nowrap; }
     .dot { width: 6px; height: 6px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
     .tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; font-size: 13px; color: #a1a1aa; white-space: nowrap; }
@@ -53,7 +57,24 @@
   </style>
 </head>
 <body class="min-h-screen">
-  <div class="flex min-h-screen">
+  <div class="flex flex-col md:flex-row min-h-screen">
+    <!-- Mobile Sticky Header -->
+    <header class="md:hidden sticky top-0 z-30 bg-[#09090b]/95 backdrop-blur border-b border-white/10" style="padding-top: env(safe-area-inset-top);">
+      <div class="flex items-center justify-between px-4 h-12">
+        <div class="flex items-center gap-2 text-sm font-semibold text-zinc-50">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-5 h-5 shrink-0" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="30" rx="8" fill="#09090b" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.2"/>
+            <circle cx="16" cy="16" r="9.5" fill="none" stroke="#fafafa" stroke-opacity="0.22" stroke-width="1.2"/>
+            <circle cx="16" cy="16" r="5.2" fill="none" stroke="#fafafa" stroke-opacity="0.45" stroke-width="1.2"/>
+            <path d="M16 16 L23.5 9.5" stroke="#fafafa" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="23.5" cy="9.5" r="1.7" fill="#fafafa"/>
+            <circle cx="16" cy="16" r="1.8" fill="#fafafa"/>
+          </svg>
+          <span>Threads Hunter</span>
+        </div>
+        <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+      </div>
+    </header>
     <aside class="w-64 shrink-0 border-r border-white/10 p-4 hidden md:flex md:flex-col" style="background:#0b0b0d">
       <div class="flex items-center gap-2.5 text-base font-semibold text-zinc-50 mb-0.5">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-6 h-6 shrink-0" aria-hidden="true">
@@ -117,7 +138,7 @@
           <span class="text-xs text-zinc-400">Từ khóa săn chủ động (để trống = lướt bảng tin)</span>
           <div class="relative mt-1.5">
             <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input id="in-keyword" type="text" maxlength="200" placeholder="Ví dụ: có web nào tách nền ảnh" class="field pl-9 block w-full">
+            <input id="in-keyword" type="text" maxlength="200" placeholder="Ví dụ: có web nào tách nền ảnh" class="field pl-9 block w-full text-base md:text-sm">
           </div>
           <div class="flex flex-wrap gap-2 mt-2.5" id="chips">
             <button type="button" class="chip" data-kw="có web nào">có web nào</button>
@@ -129,39 +150,40 @@
         </label>
 
         <div class="flex flex-wrap items-end gap-x-5 gap-y-4">
-          <div>
-            <span class="text-xs text-zinc-400 block mb-1.5">Số lần cuộn</span>
-            <div class="stepper">
-              <button type="button" id="scroll-dec" aria-label="Giảm"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
-              <input id="in-scrolls" type="number" min="1" max="200" value="10" class="tabular-nums">
-              <button type="button" id="scroll-inc" aria-label="Tăng"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
-            </div>
-          </div>
-
-          <div>
-            <span class="text-xs text-zinc-400 block mb-1.5">Ngưỡng tim (Viral)</span>
-            <div class="flex flex-wrap items-center gap-2">
-              <input id="in-likes" type="number" min="0" value="100" class="field w-24 h-[38px] tabular-nums text-center">
-              <div class="flex items-center gap-1" id="like-presets">
-                <button type="button" class="preset tabular-nums" data-val="50">50</button>
-                <button type="button" class="preset tabular-nums" data-val="100">100</button>
-                <button type="button" class="preset tabular-nums" data-val="500">500</button>
-                <button type="button" class="preset tabular-nums" data-val="1000">1K</button>
-                <button type="button" class="preset tabular-nums" data-val="5000">5K</button>
+          <div class="grid grid-cols-2 gap-3 w-full md:w-auto md:flex md:items-end md:gap-5">
+            <div>
+              <span class="text-xs text-zinc-400 block mb-1.5">Số lần cuộn</span>
+              <div class="stepper w-full md:w-auto">
+                <button type="button" id="scroll-dec" aria-label="Giảm"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
+                <input id="in-scrolls" type="number" min="1" max="200" value="10" class="tabular-nums text-base md:text-sm">
+                <button type="button" id="scroll-inc" aria-label="Tăng"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
               </div>
             </div>
+
+            <div>
+              <span class="text-xs text-zinc-400 block mb-1.5">Ngưỡng tim (Viral)</span>
+              <input id="in-likes" type="number" min="0" value="100" class="field w-full md:w-24 h-10 md:h-[38px] tabular-nums text-center text-base md:text-sm">
+            </div>
+
+            <div class="col-span-2 grid grid-cols-5 gap-1.5 md:flex md:items-center md:gap-1" id="like-presets">
+              <button type="button" class="preset tabular-nums text-center" data-val="50">50</button>
+              <button type="button" class="preset tabular-nums text-center" data-val="100">100</button>
+              <button type="button" class="preset tabular-nums text-center" data-val="500">500</button>
+              <button type="button" class="preset tabular-nums text-center" data-val="1000">1K</button>
+              <button type="button" class="preset tabular-nums text-center" data-val="5000">5K</button>
+            </div>
           </div>
 
-          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-2">
+          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-1 md:pb-2">
             <input id="in-auto" type="checkbox" class="sr-only"><span class="switch"></span>
             <span class="text-sm text-zinc-300">Tự gửi Telegram</span>
           </label>
-          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-2">
+          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-1 md:pb-2">
             <input id="in-show" type="checkbox" class="sr-only" checked><span class="switch"></span>
             <span class="text-sm text-zinc-300">Hiện cửa sổ trình duyệt</span>
           </label>
 
-          <button id="btn-hunt" class="cta ml-auto">
+          <button id="btn-hunt" class="cta w-full justify-center md:w-auto md:ml-auto">
             <i data-lucide="play" class="w-4 h-4"></i>
             <span>Bắt đầu săn ngay</span>
           </button>
@@ -181,16 +203,18 @@
             <button data-kind="viral" class="tab"><i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>Bài Viral</button>
             <button data-kind="pain" class="tab"><i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-300"></i>Nỗi đau / Nhu cầu</button>
           </div>
-          <div class="relative flex-1 min-w-[200px]">
+          <div class="relative w-full md:flex-1 md:min-w-[200px]">
             <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input id="in-search" type="search" placeholder="Tìm nội dung, @tác giả, từ khóa..." class="field pl-8 w-full h-9 text-sm">
+            <input id="in-search" type="search" placeholder="Tìm nội dung, @tác giả, từ khóa..." class="field pl-8 w-full h-10 md:h-9 text-base md:text-sm">
           </div>
-          <select id="in-sort" class="field text-sm">
-            <option value="latest">Mới nhất</option>
-            <option value="likes">Nhiều tim nhất</option>
-          </select>
-          <button id="btn-export" class="btn h-9"><i data-lucide="download" class="w-3.5 h-3.5"></i>Xuất CSV</button>
-          <button id="btn-clear" class="btn btn-danger h-9"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
+          <div class="flex items-center gap-2 w-full md:w-auto">
+            <select id="in-sort" class="field flex-1 min-w-0 h-10 md:h-9 text-base md:text-sm">
+              <option value="latest">Mới nhất</option>
+              <option value="likes">Nhiều tim nhất</option>
+            </select>
+            <button id="btn-export" class="btn h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="download" class="w-3.5 h-3.5"></i>Xuất CSV</button>
+            <button id="btn-clear" class="btn btn-danger h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
+          </div>
         </div>
         <div id="list" class="space-y-3"></div>
         <div id="empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có bài nào. Hãy bấm “Bắt đầu săn ngay”.</div>
@@ -239,14 +263,46 @@
     clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 2500);
   }
 
-  async function api(url, opts) {
-    const r = await fetch(url, opts);
-    if (!r.ok) {
-      let d = "Có lỗi xảy ra";
-      try { d = (await r.json()).detail || d; } catch (e) {}
-      throw new Error(d);
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
     }
-    return r.json();
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.left = "-9999px";
+    ta.style.fontSize = "16px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, 999999);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    if (!ok) throw new Error("Trình duyệt không hỗ trợ copy tự động");
+  }
+
+  async function api(url, opts = {}) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const r = await fetch(url, { ...opts, signal: ctrl.signal });
+      if (!r.ok) {
+        let d = "Có lỗi xảy ra";
+        try { d = (await r.json()).detail || d; } catch (e) {}
+        throw new Error(d);
+      }
+      return await r.json();
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("Kết nối quá thời gian (15s), vui lòng thử lại.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(tid);
+    }
   }
 
   function query() {
@@ -294,7 +350,7 @@
     if (p.is_pain) badges.push('<span class="badge"><span class="dot bg-amber-300"></span>Nỗi đau</span>');
     if (p.sent) badges.push('<span class="badge"><span class="dot bg-sky-400"></span>Đã gửi Telegram</span>');
     const kws = p.keywords.map(k => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-white/5 text-zinc-400">${esc(k)}</span>`).join(" ");
-    const link = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="btn"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Mở bài gốc</a>` : "";
+    const link = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="btn whitespace-nowrap px-2 py-1.5 text-xs md:px-2.5 md:text-xs gap-1"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Mở bài gốc</a>` : "";
     return `
     <article class="card p-4 hover:border-white/20 transition" data-id="${p.id}">
       <div class="flex flex-wrap items-center gap-2 mb-2">
@@ -305,11 +361,11 @@
       </div>
       <p class="clamp-6 whitespace-pre-line text-sm text-zinc-300 leading-relaxed">${esc(p.content)}</p>
       ${kws ? `<div class="flex flex-wrap gap-1.5 mt-2.5">${kws}</div>` : ""}
-      <div class="flex flex-wrap gap-2 mt-3">
+      <div class="flex items-center justify-between gap-1.5 md:justify-start md:gap-2 mt-3">
         ${link}
-        <button class="btn" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
-        <button class="btn" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${p.sent ? "Gửi lại" : "Gửi Telegram"}</button>
-        <button class="btn btn-danger ml-auto" data-act="del"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Xóa</button>
+        <button class="btn whitespace-nowrap px-2 py-1.5 text-xs md:px-2.5 md:text-xs gap-1" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
+        <button class="btn whitespace-nowrap px-2 py-1.5 text-xs md:px-2.5 md:text-xs gap-1" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${p.sent ? "Gửi lại" : "Gửi Telegram"}</button>
+        <button class="btn btn-danger whitespace-nowrap px-2 py-1.5 text-xs md:px-2.5 md:text-xs gap-1 md:ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Xóa</span></button>
       </div>
     </article>`;
   }
@@ -335,7 +391,7 @@
     try {
       if (act === "copy") {
         const text = "/remix " + String(post.content || "").replace(/\s+/g, " ").trim();
-        await navigator.clipboard.writeText(text);
+        await copyText(text);
         toast("Đã copy lệnh /remix");
       } else if (act === "send") {
         btn.disabled = true;
