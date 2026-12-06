@@ -134,6 +134,11 @@ def index() -> FileResponse:
     return FileResponse(INDEX_FILE, media_type="text/html")
 
 
+@app.get("/apple-touch-icon.png")
+def apple_touch_icon() -> FileResponse:
+    return FileResponse(BASE_DIR / "static" / "apple-touch-icon.png", media_type="image/png")
+
+
 @app.get("/api/posts")
 def api_posts(
     kind: str = Query("all", pattern="^(all|viral|pain)$"),
