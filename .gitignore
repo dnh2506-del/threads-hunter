@@ -1,0 +1,10 @@
+.env
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.csv
+browser_profile/
+__pycache__/
+*.py[cod]
+patch*.py
