@@ -76,6 +76,7 @@
         </div>
         <div class="inline-flex items-center rounded-lg border border-white/10 p-0.5 shrink-0" style="background:#111113">
           <button type="button" data-nav="threads" class="mob-nav px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">Threads</button>
+          <button type="button" data-nav="tiktok" class="mob-nav px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">TikTok</button>
           <button type="button" data-nav="qa" class="mob-nav px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">QA</button>
           <button type="button" data-nav="docs" class="mob-nav px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">Docs AI</button>
         </div>
@@ -101,10 +102,10 @@
           <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="at-sign" class="w-4 h-4 text-zinc-300 shrink-0"></i><span class="text-left truncate">Threads</span></span>
           <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
         </button>
-        <div class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 opacity-50 cursor-not-allowed">
-          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="music-2" class="w-4 h-4 shrink-0"></i><span class="text-left truncate">TikTok</span></span>
-          <span class="badge text-zinc-500 shrink-0">Sắp ra mắt</span>
-        </div>
+        <button type="button" data-nav="tiktok" class="side-nav w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition">
+          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="music-2" class="w-4 h-4 text-zinc-300 shrink-0"></i><span class="text-left truncate">TikTok</span></span>
+          <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+        </button>
         <div class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 opacity-50 cursor-not-allowed">
           <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="clapperboard" class="w-4 h-4 shrink-0"></i><span class="text-left truncate">Video Studio</span></span>
           <span class="badge text-zinc-500 shrink-0">Sắp ra mắt</span>
@@ -239,6 +240,119 @@
         </div>
         <div id="list" class="space-y-3"></div>
         <div id="empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có bài nào. Hãy bấm “Bắt đầu săn ngay”.</div>
+      </section>
+      </div>
+
+      <!-- Tab: TikTok -->
+      <div id="view-tiktok" class="hidden">
+      <header class="mb-6">
+        <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Bảng điều khiển TikTok</h1>
+        <p class="text-sm text-zinc-500 mt-1">Săn video viral, bắt nỗi đau/nhu cầu từ caption và gửi về Telegram chỉ với một chạm.</p>
+      </header>
+
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+        <div class="card p-4">
+          <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="layers" class="w-3.5 h-3.5 text-zinc-400"></i>Tổng video</div>
+          <div id="tt-st-total" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>Video Viral</div>
+          <div id="tt-st-viral" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-300"></i>Nỗi đau / Nhu cầu</div>
+          <div id="tt-st-pain" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
+        </div>
+        <div class="card p-4">
+          <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5 text-sky-400"></i>Đã gửi Telegram</div>
+          <div id="tt-st-sent" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
+        </div>
+      </section>
+
+      <section class="card p-5 mb-6">
+        <label class="block mb-4">
+          <span class="text-xs text-zinc-400">Từ khóa săn chủ động (để trống = quét video đang xu hướng)</span>
+          <div class="relative mt-1.5">
+            <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="tt-keyword" type="text" maxlength="200" placeholder="Ví dụ: có app nào chỉnh video" class="field pl-9 block w-full text-base md:text-sm">
+          </div>
+          <div class="flex flex-wrap gap-2 mt-2.5" id="tt-chips">
+            <button type="button" class="chip" data-kw="app nào">app nào</button>
+            <button type="button" class="chip" data-kw="cách làm">cách làm</button>
+            <button type="button" class="chip" data-kw="kiếm tiền online">kiếm tiền online</button>
+            <button type="button" class="chip" data-kw="marketing">marketing</button>
+            <button type="button" class="chip" data-kw="AI tools">AI tools</button>
+          </div>
+        </label>
+
+        <div class="flex flex-wrap items-end gap-x-5 gap-y-4">
+          <div class="grid grid-cols-2 gap-3 w-full md:w-auto md:flex md:items-end md:gap-5">
+            <div>
+              <span class="text-xs text-zinc-400 block mb-1.5">Số lần cuộn</span>
+              <div class="stepper w-full md:w-auto">
+                <button type="button" id="tt-scroll-dec" aria-label="Giảm"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
+                <input id="tt-scrolls" type="number" min="1" max="100" value="3" class="tabular-nums text-base md:text-sm">
+                <button type="button" id="tt-scroll-inc" aria-label="Tăng"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>
+
+            <div>
+              <span class="text-xs text-zinc-400 block mb-1.5">Ngưỡng tim (Viral)</span>
+              <input id="tt-likes" type="number" min="0" value="1000" class="field w-full md:w-24 h-10 md:h-[38px] tabular-nums text-center text-base md:text-sm">
+            </div>
+
+            <div class="col-span-2 grid grid-cols-4 gap-1.5 md:flex md:items-center md:gap-1" id="tt-like-presets">
+              <button type="button" class="preset tabular-nums text-center" data-val="500">500</button>
+              <button type="button" class="preset tabular-nums text-center" data-val="1000">1K</button>
+              <button type="button" class="preset tabular-nums text-center" data-val="5000">5K</button>
+              <button type="button" class="preset tabular-nums text-center" data-val="10000">10K</button>
+            </div>
+          </div>
+
+          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-1 md:pb-2">
+            <input id="tt-auto" type="checkbox" class="sr-only"><span class="switch"></span>
+            <span class="text-sm text-zinc-300">Tự gửi Telegram</span>
+          </label>
+          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-1 md:pb-2">
+            <input id="tt-show" type="checkbox" class="sr-only" checked><span class="switch"></span>
+            <span class="text-sm text-zinc-300">Hiện cửa sổ trình duyệt</span>
+          </label>
+
+          <button id="tt-btn-hunt" class="cta w-full justify-center md:w-auto md:ml-auto">
+            <i data-lucide="play" class="w-4 h-4"></i>
+            <span>Bắt đầu săn ngay</span>
+          </button>
+        </div>
+
+        <div id="tt-progress-box" class="mt-4 hidden">
+          <div class="flex items-center justify-between text-xs text-zinc-400 mb-1.5"><span id="tt-progress-text" class="min-w-0 break-words"></span><span id="tt-progress-pct" class="tabular-nums shrink-0 ml-2"></span></div>
+          <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div id="tt-progress-bar" class="h-full bg-zinc-50 transition-all" style="width:0%"></div></div>
+        </div>
+        <div id="tt-status-line" class="mt-3 text-xs text-zinc-500 break-words"></div>
+      </section>
+
+      <section>
+        <div class="flex flex-wrap items-center gap-3 mb-4">
+          <div class="inline-flex rounded-lg border border-white/10 p-1" style="background:#111113">
+            <button data-kind="all" class="tab tt-tab">Tất cả</button>
+            <button data-kind="viral" class="tab tt-tab"><i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>Viral</button>
+            <button data-kind="pain" class="tab tt-tab"><i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-300"></i>Nỗi đau</button>
+          </div>
+          <div class="relative w-full md:flex-1 md:min-w-[200px]">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="tt-search" type="search" placeholder="Tìm caption, @tác giả..." class="field pl-8 w-full h-10 md:h-9 text-base md:text-sm">
+          </div>
+          <div class="flex items-center gap-2 w-full md:w-auto">
+            <select id="tt-sort" class="field flex-1 min-w-0 h-10 md:h-9 text-base md:text-sm">
+              <option value="newest">Mới nhất</option>
+              <option value="likes">Nhiều tim nhất</option>
+            </select>
+            <button type="button" id="tt-btn-export" class="btn h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="download" class="w-3.5 h-3.5"></i>Xuất CSV</button>
+            <button id="tt-btn-clear" class="btn btn-danger h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
+          </div>
+        </div>
+        <div id="tt-list" class="space-y-3"></div>
+        <div id="tt-empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có video nào. Hãy bấm “Bắt đầu săn ngay”.</div>
       </section>
       </div>
 
@@ -506,7 +620,7 @@
   }
 
   function setTabs() {
-    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.kind === kind));
+    document.querySelectorAll(".tab:not(.tt-tab)").forEach(b => b.classList.toggle("active", b.dataset.kind === kind));
   }
 
   function syncPresets() {
@@ -614,7 +728,7 @@
     }
   });
 
-  document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => { kind = b.dataset.kind; setTabs(); loadPosts(); }));
+  document.querySelectorAll(".tab:not(.tt-tab)").forEach(b => b.addEventListener("click", () => { kind = b.dataset.kind; setTabs(); loadPosts(); }));
   $("in-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadPosts, 300); });
   $("in-sort").addEventListener("change", loadPosts);
   $("chips").addEventListener("click", (e) => {
@@ -700,6 +814,7 @@
   function setView(view) {
     activeView = view;
     $("view-threads").classList.toggle("hidden", view !== "threads");
+    $("view-tiktok").classList.toggle("hidden", view !== "tiktok");
     $("view-qa").classList.toggle("hidden", view !== "qa");
     $("view-docs").classList.toggle("hidden", view !== "docs");
     document.querySelectorAll(".side-nav").forEach(b => {
@@ -716,6 +831,7 @@
       b.classList.toggle("text-zinc-50", on);
       b.classList.toggle("text-zinc-400", !on);
     });
+    if (view === "tiktok") { loadTikTok(); pollTikTokStatus(); }
     if (view === "qa") loadAudits();
     if (view === "docs") loadDocs();
     refreshIcons();
@@ -1730,8 +1846,172 @@
     }
   });
 
+  // ---- TikTok ----
+  let ttKind = "all";
+  let ttCache = [];
+  let ttSearchTimer = null;
+  let ttWasRunning = false;
+
+  const ttQuery = () => `kind=${ttKind}&q=${encodeURIComponent($("tt-search").value)}&sort=${$("tt-sort").value}`;
+
+  function ttSetTabs() {
+    document.querySelectorAll(".tt-tab").forEach(b => b.classList.toggle("active", b.dataset.kind === ttKind));
+  }
+
+  function ttSyncPresets() {
+    const val = String(parseInt($("tt-likes").value, 10));
+    document.querySelectorAll("#tt-like-presets .preset").forEach(b => b.classList.toggle("active", b.dataset.val === val));
+  }
+
+  function ttCardHtml(v) {
+    const badges = [];
+    if (v.is_viral) badges.push('<span class="badge"><span class="dot bg-orange-400"></span>Viral</span>');
+    if (v.is_pain) badges.push('<span class="badge"><span class="dot bg-amber-300"></span>Nỗi đau</span>');
+    if (v.sent) badges.push('<span class="badge"><span class="dot bg-sky-400"></span>Đã gửi Telegram</span>');
+    const views = v.views_text ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="eye" class="w-3.5 h-3.5 text-zinc-500"></i>${esc(v.views_text)}</span>` : "";
+    const cmts = v.comments_count ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="message-circle" class="w-3.5 h-3.5 text-zinc-500"></i>${Number(v.comments_count).toLocaleString("vi-VN")}</span>` : "";
+    const link = v.video_url ? `<a href="${esc(v.video_url)}" target="_blank" rel="noopener" class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Mở TikTok</a>` : "";
+    return `
+    <article class="card p-4 hover:border-white/20 transition" data-id="${v.id}">
+      <div class="flex flex-wrap items-center gap-2 mb-2">
+        <span class="font-medium text-zinc-50 break-words min-w-0">@${esc(v.author || "unknown")}</span>
+        <span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>${Number(v.likes).toLocaleString("vi-VN")}</span>
+        ${cmts}${views}${badges.join(" ")}
+        <span class="ml-auto text-xs text-zinc-600 tabular-nums">${esc(v.created_at || "")}</span>
+      </div>
+      <p class="clamp-6 whitespace-pre-line break-words text-sm text-zinc-300 leading-relaxed">${esc(v.description)}</p>
+      <div class="flex items-center justify-between gap-1.5 md:justify-start md:gap-2 mt-3">
+        ${link}
+        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${v.sent ? "Gửi lại" : "Gửi Telegram"}</button>
+        <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 md:ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
+      </div>
+    </article>`;
+  }
+
+  async function loadTikTok() {
+    try {
+      const data = await api(`/api/tiktok/videos?${ttQuery()}`);
+      ttCache = data.videos;
+      $("tt-st-total").textContent = data.stats.total;
+      $("tt-st-viral").textContent = data.stats.viral;
+      $("tt-st-pain").textContent = data.stats.pain;
+      $("tt-st-sent").textContent = data.stats.sent;
+      $("tt-list").innerHTML = ttCache.map(ttCardHtml).join("");
+      $("tt-empty").classList.toggle("hidden", ttCache.length > 0);
+      refreshIcons();
+    } catch (err) { toast("Lỗi: " + err.message); }
+  }
+
+  $("tt-list").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const id = Number(btn.closest("article").dataset.id);
+    const v = ttCache.find(x => x.id === id);
+    try {
+      if (btn.dataset.act === "send") {
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>Đang gửi...';
+        refreshIcons();
+        await api(`/api/tiktok/${id}/telegram`, { method: "POST" }, 30000);
+        toast("Đã gửi sang Telegram");
+        await loadTikTok();
+      } else if (btn.dataset.act === "del") {
+        openConfirm({
+          title: "Xóa video?",
+          desc: `Video của @${v?.author || "unknown"} sẽ bị xóa khỏi danh sách đã lưu.`,
+          confirmLabel: "Xóa video",
+          onConfirm: async () => {
+            await api(`/api/tiktok/${id}`, { method: "DELETE" });
+            toast("Đã xóa video");
+            await loadTikTok();
+          },
+        });
+      }
+    } catch (err) {
+      toast("Lỗi: " + err.message);
+      await loadTikTok();
+    }
+  });
+
+  document.querySelectorAll(".tt-tab").forEach(b => b.addEventListener("click", () => { ttKind = b.dataset.kind; ttSetTabs(); loadTikTok(); }));
+  $("tt-search").addEventListener("input", () => { clearTimeout(ttSearchTimer); ttSearchTimer = setTimeout(loadTikTok, 300); });
+  $("tt-sort").addEventListener("change", loadTikTok);
+  $("tt-chips").addEventListener("click", (e) => {
+    const c = e.target.closest(".chip");
+    if (c) { $("tt-keyword").value = c.dataset.kw; $("tt-keyword").focus(); }
+  });
+  $("tt-scroll-dec").addEventListener("click", () => {
+    $("tt-scrolls").value = Math.max(1, (parseInt($("tt-scrolls").value, 10) || 1) - 1);
+  });
+  $("tt-scroll-inc").addEventListener("click", () => {
+    $("tt-scrolls").value = Math.min(100, (parseInt($("tt-scrolls").value, 10) || 0) + 1);
+  });
+  $("tt-likes").addEventListener("input", ttSyncPresets);
+  $("tt-like-presets").addEventListener("click", (e) => {
+    const p = e.target.closest(".preset");
+    if (p) { $("tt-likes").value = p.dataset.val; ttSyncPresets(); }
+  });
+  $("tt-btn-export").addEventListener("click", () => {
+    downloadFile(`/api/tiktok/export.csv?${ttQuery()}`, "tiktok_hunter.csv");
+  });
+  $("tt-btn-clear").addEventListener("click", () => {
+    openConfirm({
+      title: "Dọn sạch toàn bộ video TikTok?",
+      desc: "Tất cả video TikTok đã lưu trong cơ sở dữ liệu sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
+      confirmLabel: "Dọn sạch",
+      onConfirm: async () => {
+        const r = await api("/api/tiktok", { method: "DELETE" });
+        toast(`Đã dọn sạch ${r.deleted} video`);
+        await loadTikTok();
+      },
+    });
+  });
+
+  $("tt-btn-hunt").addEventListener("click", async () => {
+    const body = {
+      keyword: $("tt-keyword").value.trim(),
+      scroll_count: Math.max(1, parseInt($("tt-scrolls").value, 10) || 3),
+      min_likes: Math.max(0, parseInt($("tt-likes").value, 10) || 0),
+      auto_send_telegram: $("tt-auto").checked,
+      show_browser: $("tt-show").checked,
+    };
+    try {
+      await api("/api/tiktok/hunt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      toast(body.show_browser ? "Đã bắt đầu săn — Chrome sẽ tự mở" : "Đã bắt đầu săn (chạy ngầm)");
+      pollTikTokStatus();
+    } catch (err) { toast("Lỗi: " + err.message); }
+  });
+
+  async function pollTikTokStatus() {
+    try {
+      const s = await api("/api/tiktok/status");
+      const btn = $("tt-btn-hunt");
+      const prev = btn.disabled;
+      btn.disabled = s.is_running;
+      if (prev !== s.is_running || !btn.dataset.init) {
+        btn.dataset.init = "1";
+        btn.innerHTML = s.is_running
+          ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang săn...</span>'
+          : '<i data-lucide="play" class="w-4 h-4"></i><span>Bắt đầu săn ngay</span>';
+        refreshIcons();
+      }
+      $("tt-progress-box").classList.toggle("hidden", !s.is_running);
+      $("tt-progress-text").textContent = s.progress_text;
+      const pct = s.total ? Math.round((s.step / s.total) * 100) : 0;
+      $("tt-progress-pct").textContent = pct + "%";
+      $("tt-progress-bar").style.width = pct + "%";
+      $("tt-status-line").textContent = s.is_running ? "" : s.progress_text;
+      if (ttWasRunning && !s.is_running && s.error) toast(s.error.length > 90 ? "Lỗi TikTok — xem chi tiết bên dưới thanh săn" : "Lỗi: " + s.error);
+      if (s.is_running || ttWasRunning) await loadTikTok();
+      ttWasRunning = s.is_running;
+    } catch (e) { /* bỏ qua lỗi mạng tạm thời */ }
+  }
+
   syncDocModes();
   syncBatchModes();
+  ttSetTabs();
+  ttSyncPresets();
+  setInterval(() => { if (activeView === "tiktok" || ttWasRunning) pollTikTokStatus(); }, 2000);
   setView("threads");
   setTabs();
   syncPresets();

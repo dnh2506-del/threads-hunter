@@ -22,6 +22,7 @@ from platforms.document_ai import (
     extract_document,
 )
 from platforms.threads import ThreadsHunter, clean_post_content
+from platforms.tiktok import TikTokBlockedError, TikTokHunter
 from platforms.web_auditor import AUDITS_DIR, audit_website
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -346,6 +347,221 @@ def api_delete(post_id: int) -> dict[str, Any]:
     with Storage() as storage:
         if not storage.delete_post(post_id):
             raise HTTPException(status_code=404, detail="Không tìm thấy bài viết.")
+    return {"ok": True}
+
+
+# ---- TikTok Endpoints ----
+_tiktok_lock = threading.Lock()
+_tiktok_state: dict[str, Any] = {
+    "is_running": False,
+    "progress_text": "Sẵn sàng",
+    "step": 0,
+    "total": 0,
+    "found": 0,
+    "new": 0,
+    "sent": 0,
+    "error": None,
+}
+_tiktok_tasks: set[asyncio.Task] = set()
+
+
+def _set_tiktok_state(**kwargs: Any) -> None:
+    with _tiktok_lock:
+        _tiktok_state.update(kwargs)
+
+
+class TikTokHuntRequest(BaseModel):
+    keyword: str = Field("", max_length=200)
+    scroll_count: int = Field(3, ge=1, le=100)
+    min_likes: int = Field(1000, ge=0)
+    auto_send_telegram: bool = False
+    show_browser: bool = True
+
+
+def _tiktok_hunt_sync(req: TikTokHuntRequest) -> None:
+    """Chạy trong thread (asyncio.to_thread); sync_playwright nằm trong TikTokHunter.hunt."""
+    try:
+        hunter = TikTokHunter(viral_threshold=req.min_likes)
+        notifier = TelegramNotifier()
+        counters = {"new": 0, "sent": 0}
+
+        with Storage() as storage:
+
+            def on_match(video: dict[str, Any]) -> None:
+                if not storage.save_tiktok_video(video):
+                    return
+                counters["new"] += 1
+                if req.auto_send_telegram:
+                    post = _tiktok_to_post(video)
+                    if notifier.send_post(post):
+                        storage.mark_tiktok_sent_by_video_id(video["video_id"])
+                        counters["sent"] += 1
+                _set_tiktok_state(new=counters["new"], sent=counters["sent"])
+
+            def on_progress(step: int, total: int, found: int) -> None:
+                _set_tiktok_state(
+                    step=step,
+                    total=total,
+                    found=found,
+                    progress_text=f"Đang cuộn {step}/{total} • trúng {found} video • mới {counters['new']}",
+                )
+
+            hunter.hunt(
+                keyword=req.keyword.strip() or None,
+                scroll_count=req.scroll_count,
+                headless=not req.show_browser,
+                on_match=on_match,
+                on_progress=on_progress,
+                on_status=lambda t: _set_tiktok_state(progress_text=t),
+            )
+        _set_tiktok_state(
+            is_running=False,
+            progress_text=f"Hoàn tất: {counters['new']} video mới, {counters['sent']} đã gửi Telegram",
+        )
+    except TikTokBlockedError as exc:
+        _set_tiktok_state(is_running=False, progress_text=f"Lỗi: {exc}", error=str(exc))
+    except Exception as exc:  # noqa: BLE001
+        _set_tiktok_state(is_running=False, progress_text=f"Lỗi: {exc}", error=str(exc))
+
+
+async def _tiktok_hunt_runner(req: TikTokHuntRequest) -> None:
+    await asyncio.to_thread(_tiktok_hunt_sync, req)
+
+
+def _tiktok_to_post(row: dict[str, Any]) -> dict[str, Any]:
+    viral = bool(row.get("is_viral"))
+    pain = bool(row.get("is_pain_point"))
+    if viral and pain:
+        category = "🔥 VIRAL + 💡 NỖI ĐAU"
+    elif viral:
+        category = "🔥 VIRAL"
+    elif pain:
+        category = "💡 NỖI ĐAU"
+    else:
+        category = "🎵 VIDEO"
+    extras = []
+    if row.get("views_text"):
+        extras.append(f"👁 {row['views_text']}")
+    if row.get("comments_count"):
+        extras.append(f"💬 {row['comments_count']:,}")
+    return {
+        "platform": "tiktok",
+        "author": row.get("author") or "unknown",
+        "content": row.get("description") or "",
+        "url": row.get("video_url") or "",
+        "likes": int(row.get("likes") or 0),
+        "category": category,
+        "matched_keywords": extras,
+    }
+
+
+def _serialize_tiktok(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "video_id": row["video_id"],
+        "author": row["author"],
+        "description": row["description"] or "",
+        "video_url": row["video_url"],
+        "likes": row["likes"],
+        "comments_count": row["comments_count"],
+        "views_text": row["views_text"] or "",
+        "is_viral": bool(row["is_viral"]),
+        "is_pain": bool(row["is_pain_point"]),
+        "sent": bool(row["sent_to_telegram"]),
+        "created_at": _format_vn_time(row.get("created_at")),
+    }
+
+
+@app.post("/api/tiktok/hunt")
+async def api_tiktok_hunt(req: TikTokHuntRequest) -> dict[str, Any]:
+    with _tiktok_lock:
+        if _tiktok_state["is_running"]:
+            raise HTTPException(status_code=409, detail="Đang có một lượt săn TikTok chạy, vui lòng đợi hoàn tất.")
+        _tiktok_state.update(
+            is_running=True,
+            progress_text="Đang khởi động...",
+            step=0,
+            total=req.scroll_count,
+            found=0,
+            new=0,
+            sent=0,
+            error=None,
+        )
+    task = asyncio.create_task(_tiktok_hunt_runner(req))
+    _tiktok_tasks.add(task)
+    task.add_done_callback(_tiktok_tasks.discard)
+    return {"ok": True}
+
+
+@app.get("/api/tiktok/status")
+def api_tiktok_status() -> dict[str, Any]:
+    with _tiktok_lock:
+        return dict(_tiktok_state)
+
+
+@app.get("/api/tiktok/videos")
+def api_tiktok_videos(
+    kind: str = Query("all", pattern="^(all|viral|pain)$"),
+    q: str = "",
+    sort: str = Query("newest", pattern="^(newest|likes)$"),
+) -> dict[str, Any]:
+    with Storage() as storage:
+        rows = storage.query_tiktok_videos(kind=kind, search=q, sort=sort)
+        return {"videos": [_serialize_tiktok(r) for r in rows], "stats": storage.tiktok_stats()}
+
+
+@app.get("/api/tiktok/export.csv")
+def api_tiktok_export(
+    kind: str = Query("all", pattern="^(all|viral|pain)$"),
+    q: str = "",
+    sort: str = Query("newest", pattern="^(newest|likes)$"),
+) -> Response:
+    with Storage() as storage:
+        rows = [_serialize_tiktok(r) for r in storage.query_tiktok_videos(kind=kind, search=q, sort=sort, limit=1_000_000)]
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["ID", "Video ID", "Tác giả", "Tim", "Bình luận", "Lượt xem", "Viral", "Nỗi đau", "Đã gửi Telegram", "Thời gian", "Link", "Caption"])
+    for v in rows:
+        writer.writerow([
+            v["id"], v["video_id"], v["author"], v["likes"], v["comments_count"], v["views_text"],
+            "Có" if v["is_viral"] else "Không", "Có" if v["is_pain"] else "Không",
+            "Có" if v["sent"] else "Không", v["created_at"], v["video_url"], v["description"],
+        ])
+    filename = f"tiktok_hunter_{datetime.now():%Y%m%d_%H%M}.csv"
+    return Response(
+        content="\ufeff" + buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/tiktok/{video_row_id}/telegram")
+def api_tiktok_telegram(video_row_id: int) -> dict[str, Any]:
+    notifier = TelegramNotifier()
+    if not notifier.is_configured:
+        raise HTTPException(status_code=400, detail="Chưa cấu hình TELEGRAM_BOT_TOKEN / MY_CHAT_ID trong .env.")
+    with Storage() as storage:
+        row = storage.get_tiktok_video(video_row_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Không tìm thấy video.")
+        if not notifier.send_post(_tiktok_to_post(row)):
+            raise HTTPException(status_code=502, detail="Gửi Telegram thất bại, xem log server.")
+        storage.mark_tiktok_sent(video_row_id)
+    return {"ok": True}
+
+
+@app.delete("/api/tiktok")
+def api_tiktok_clear() -> dict[str, Any]:
+    with Storage() as storage:
+        deleted = storage.clear_tiktok_videos()
+    return {"ok": True, "deleted": deleted}
+
+
+@app.delete("/api/tiktok/{video_row_id}")
+def api_tiktok_delete(video_row_id: int) -> dict[str, Any]:
+    with Storage() as storage:
+        if not storage.delete_tiktok_video(video_row_id):
+            raise HTTPException(status_code=404, detail="Không tìm thấy video.")
     return {"ok": True}
 
 

@@ -94,6 +94,24 @@ class Storage:
             self.conn.execute(
                 "ALTER TABLE document_extractions ADD COLUMN batch_name TEXT DEFAULT ''"
             )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tiktok_videos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                video_id TEXT NOT NULL UNIQUE,
+                author TEXT,
+                description TEXT,
+                video_url TEXT,
+                likes INTEGER DEFAULT 0,
+                comments_count INTEGER DEFAULT 0,
+                views_text TEXT,
+                is_viral INTEGER DEFAULT 0,
+                is_pain_point INTEGER DEFAULT 0,
+                sent_to_telegram INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
         self.conn.commit()
 
     def is_seen(self, platform: str, post_id: str) -> bool:
@@ -358,6 +376,89 @@ class Storage:
             """
         ).fetchone()
         return {k: int(row[k]) for k in row.keys()}
+
+    # ---- TikTok (tiktok_videos) ----
+    def save_tiktok_video(self, v: dict[str, Any]) -> bool:
+        """Insert a video; returns True if new, False if already stored."""
+        cur = self.conn.execute(
+            """
+            INSERT OR IGNORE INTO tiktok_videos (
+                video_id, author, description, video_url, likes, comments_count,
+                views_text, is_viral, is_pain_point
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                v["video_id"],
+                v.get("author", ""),
+                v.get("description", ""),
+                v.get("video_url", ""),
+                int(v.get("likes", 0)),
+                int(v.get("comments_count", 0)),
+                v.get("views_text", ""),
+                1 if v.get("is_viral") else 0,
+                1 if v.get("is_pain_point") else 0,
+            ),
+        )
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def query_tiktok_videos(
+        self, kind: str = "all", search: str = "", sort: str = "newest", limit: int = 500
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM tiktok_videos WHERE 1=1"
+        params: list[Any] = []
+        if kind == "viral":
+            sql += " AND is_viral = 1"
+        elif kind == "pain":
+            sql += " AND is_pain_point = 1"
+        text = search.strip()
+        if text.startswith("@"):
+            sql += " AND author LIKE ?"
+            params.append(f"%{text.lstrip('@')}%")
+        elif text:
+            like = f"%{text}%"
+            sql += " AND (description LIKE ? OR author LIKE ?)"
+            params += [like, like]
+        order = "likes DESC, id DESC" if sort == "likes" else "id DESC"
+        sql += f" ORDER BY {order} LIMIT ?"
+        params.append(limit)
+        return [dict(r) for r in self.conn.execute(sql, params).fetchall()]
+
+    def tiktok_stats(self) -> dict[str, int]:
+        row = self.conn.execute(
+            """
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(is_viral = 1), 0) AS viral,
+                   COALESCE(SUM(is_pain_point = 1), 0) AS pain,
+                   COALESCE(SUM(sent_to_telegram = 1), 0) AS sent
+            FROM tiktok_videos
+            """
+        ).fetchone()
+        return {k: int(row[k]) for k in row.keys()}
+
+    def get_tiktok_video(self, row_id: int) -> dict[str, Any] | None:
+        row = self.conn.execute("SELECT * FROM tiktok_videos WHERE id = ?", (row_id,)).fetchone()
+        return dict(row) if row else None
+
+    def mark_tiktok_sent(self, row_id: int) -> None:
+        self.conn.execute("UPDATE tiktok_videos SET sent_to_telegram = 1 WHERE id = ?", (row_id,))
+        self.conn.commit()
+
+    def mark_tiktok_sent_by_video_id(self, video_id: str) -> None:
+        self.conn.execute(
+            "UPDATE tiktok_videos SET sent_to_telegram = 1 WHERE video_id = ?", (video_id,)
+        )
+        self.conn.commit()
+
+    def delete_tiktok_video(self, row_id: int) -> bool:
+        cur = self.conn.execute("DELETE FROM tiktok_videos WHERE id = ?", (row_id,))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def clear_tiktok_videos(self) -> int:
+        cur = self.conn.execute("DELETE FROM tiktok_videos")
+        self.conn.commit()
+        return cur.rowcount
 
     def close(self) -> None:
         self.conn.close()
