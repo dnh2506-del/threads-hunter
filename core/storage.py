@@ -59,6 +59,41 @@ class Storage:
             )
             """
         )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_extractions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT NOT NULL,
+                file_type TEXT NOT NULL,
+                doc_mode TEXT NOT NULL,
+                doc_status TEXT DEFAULT 'Hợp lệ',
+                batch_id TEXT DEFAULT '',
+                batch_name TEXT DEFAULT '',
+                title TEXT,
+                summary TEXT,
+                fields_json TEXT,
+                items_json TEXT,
+                model_used TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        doc_cols = {
+            row[1]
+            for row in self.conn.execute("PRAGMA table_info(document_extractions)")
+        }
+        if "doc_status" not in doc_cols:
+            self.conn.execute(
+                "ALTER TABLE document_extractions ADD COLUMN doc_status TEXT DEFAULT 'Hợp lệ'"
+            )
+        if "batch_id" not in doc_cols:
+            self.conn.execute(
+                "ALTER TABLE document_extractions ADD COLUMN batch_id TEXT DEFAULT ''"
+            )
+        if "batch_name" not in doc_cols:
+            self.conn.execute(
+                "ALTER TABLE document_extractions ADD COLUMN batch_name TEXT DEFAULT ''"
+            )
         self.conn.commit()
 
     def is_seen(self, platform: str, post_id: str) -> bool:
@@ -240,6 +275,86 @@ class Storage:
                    COALESCE(SUM(critical_count), 0) AS critical,
                    COALESCE(SUM(warning_count), 0) AS warning
             FROM web_audits
+            """
+        ).fetchone()
+        return {k: int(row[k]) for k in row.keys()}
+
+    # ---- Document AI (document_extractions) ----
+    def save_document(self, doc: dict[str, Any]) -> int:
+        cur = self.conn.execute(
+            """
+            INSERT INTO document_extractions (
+                filename, file_type, doc_mode, doc_status, batch_id, batch_name,
+                title, summary, fields_json, items_json, model_used
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                doc["filename"],
+                doc["file_type"],
+                doc["doc_mode"],
+                doc.get("doc_status", "Hợp lệ"),
+                doc.get("batch_id", ""),
+                doc.get("batch_name", ""),
+                doc.get("title", ""),
+                doc.get("summary", ""),
+                json.dumps(doc.get("fields") or {}, ensure_ascii=False),
+                json.dumps(doc.get("items") or [], ensure_ascii=False),
+                doc.get("model_used", ""),
+            ),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def delete_batch_documents(self, batch_id: str) -> int:
+        cur = self.conn.execute(
+            "DELETE FROM document_extractions WHERE batch_id = ?", (batch_id,)
+        )
+        self.conn.commit()
+        return cur.rowcount
+
+    def get_documents_by_ids(self, doc_ids: list[int]) -> list[dict[str, Any]]:
+        if not doc_ids:
+            return []
+        placeholders = ",".join("?" for _ in doc_ids)
+        cur = self.conn.execute(
+            f"SELECT * FROM document_extractions WHERE id IN ({placeholders}) ORDER BY id ASC",
+            doc_ids,
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+    def list_documents(self, limit: int = 50) -> list[dict[str, Any]]:
+        cur = self.conn.execute(
+            "SELECT * FROM document_extractions ORDER BY id DESC LIMIT ?",
+            (limit,),
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+    def get_document(self, row_id: int) -> dict[str, Any] | None:
+        row = self.conn.execute(
+            "SELECT * FROM document_extractions WHERE id = ?", (row_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def delete_document(self, row_id: int) -> bool:
+        cur = self.conn.execute(
+            "DELETE FROM document_extractions WHERE id = ?", (row_id,)
+        )
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def clear_documents(self) -> int:
+        cur = self.conn.execute("DELETE FROM document_extractions")
+        self.conn.commit()
+        return cur.rowcount
+
+    def document_stats(self) -> dict[str, int]:
+        row = self.conn.execute(
+            """
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(doc_mode = 'invoice'), 0) AS invoice,
+                   COALESCE(SUM(doc_mode = 'cv'), 0) AS cv,
+                   COALESCE(SUM(doc_mode = 'general'), 0) AS general
+            FROM document_extractions
             """
         ).fetchone()
         return {k: int(row[k]) for k in row.keys()}

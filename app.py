@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -16,6 +16,11 @@ from pydantic import BaseModel, Field
 from core.browser import open_browser
 from core.notifier import TelegramNotifier
 from core.storage import Storage
+from platforms.document_ai import (
+    export_all_documents_xlsx,
+    export_document_xlsx,
+    extract_document,
+)
 from platforms.threads import ThreadsHunter, clean_post_content
 from platforms.web_auditor import AUDITS_DIR, audit_website
 
@@ -341,4 +346,144 @@ def api_delete(post_id: int) -> dict[str, Any]:
     with Storage() as storage:
         if not storage.delete_post(post_id):
             raise HTTPException(status_code=404, detail="Không tìm thấy bài viết.")
+    return {"ok": True}
+
+
+# ---- Document AI Endpoints ----
+def _serialize_document(row: dict[str, Any]) -> dict[str, Any]:
+    fields: dict[str, Any] = {}
+    items: list[dict[str, Any]] = []
+    if row.get("fields_json"):
+        try:
+            fields = json.loads(row["fields_json"])
+        except Exception:
+            fields = {}
+    if row.get("items_json"):
+        try:
+            items = json.loads(row["items_json"])
+        except Exception:
+            items = []
+    return {
+        "id": row["id"],
+        "filename": row["filename"],
+        "file_type": row["file_type"],
+        "doc_mode": row["doc_mode"],
+        "doc_status": row.get("doc_status") or "Hợp lệ",
+        "batch_id": row.get("batch_id") or "",
+        "batch_name": row.get("batch_name") or "",
+        "title": row.get("title") or row["filename"],
+        "summary": row.get("summary") or "",
+        "fields": fields,
+        "items": items,
+        "model_used": row.get("model_used") or "",
+        "created_at": _format_vn_time(row.get("created_at")),
+    }
+
+
+@app.post("/api/documents/extract")
+async def api_extract_document(
+    file: UploadFile = File(...),
+    doc_mode: str = Form("general"),
+    custom_fields: str = Form(""),
+    batch_id: str = Form(""),
+    batch_name: str = Form(""),
+) -> dict[str, Any]:
+    try:
+        file_bytes = await file.read()
+        result = await asyncio.to_thread(
+            extract_document,
+            file_bytes,
+            file.filename or "document",
+            doc_mode,
+            custom_fields,
+        )
+        result["batch_id"] = batch_id.strip()
+        result["batch_name"] = batch_name.strip()
+        with Storage() as storage:
+            row_id = storage.save_document(result)
+            row = storage.get_document(row_id)
+            stats = storage.document_stats()
+        return {"document": _serialize_document(row), "stats": stats}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/documents")
+def api_list_documents() -> dict[str, Any]:
+    with Storage() as storage:
+        rows = storage.list_documents()
+        return {"documents": [_serialize_document(r) for r in rows], "stats": storage.document_stats()}
+
+
+@app.get("/api/documents/export-batch.xlsx")
+def api_export_batch_documents(ids: str = Query(..., min_length=1)) -> Response:
+    id_list = [int(x.strip()) for x in ids.split(",") if x.strip().isdigit()]
+    if not id_list:
+        raise HTTPException(status_code=400, detail="Danh sách ID tài liệu không hợp lệ.")
+    with Storage() as storage:
+        rows = storage.get_documents_by_ids(id_list)
+    if not rows:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu nào trong lô.")
+    docs = [_serialize_document(r) for r in rows]
+    xlsx_bytes = export_all_documents_xlsx(docs)
+    filename = f"document_ai_batch_{datetime.now():%Y%m%d_%H%M}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/documents/export-all.xlsx")
+def api_export_all_documents() -> Response:
+    with Storage() as storage:
+        docs = [_serialize_document(r) for r in storage.list_documents(limit=500)]
+    xlsx_bytes = export_all_documents_xlsx(docs)
+    filename = f"document_ai_tong_hop_{datetime.now():%Y%m%d_%H%M}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/documents/{doc_id}/export.xlsx")
+def api_export_document(doc_id: int) -> Response:
+    with Storage() as storage:
+        row = storage.get_document(doc_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+    doc = _serialize_document(row)
+    xlsx_bytes = export_document_xlsx(doc)
+    filename = f"document_ai_{doc_id}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.delete("/api/documents")
+def api_clear_documents() -> dict[str, Any]:
+    with Storage() as storage:
+        deleted = storage.clear_documents()
+    return {"ok": True, "deleted": deleted}
+
+
+@app.delete("/api/documents/batch/{batch_id}")
+def api_delete_document_batch(batch_id: str) -> dict[str, Any]:
+    with Storage() as storage:
+        deleted = storage.delete_batch_documents(batch_id.strip())
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail="Không tìm thấy lô tài liệu.")
+    return {"ok": True, "deleted": deleted}
+
+
+@app.delete("/api/documents/{doc_id}")
+def api_delete_document(doc_id: int) -> dict[str, Any]:
+    with Storage() as storage:
+        if not storage.delete_document(doc_id):
+            raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
     return {"ok": True}
