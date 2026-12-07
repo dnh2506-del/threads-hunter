@@ -5,6 +5,7 @@
 *.db-shm
 *.csv
 browser_profile/
+static/audits/
 __pycache__/
 *.py[cod]
 patch*.py

@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,27 @@ class Storage:
         cols = {row[1] for row in self.conn.execute("PRAGMA table_info(posts)")}
         if "sent" not in cols:
             self.conn.execute("ALTER TABLE posts ADD COLUMN sent INTEGER DEFAULT 0")
+
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS web_audits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                audit_id TEXT NOT NULL UNIQUE,
+                url TEXT NOT NULL,
+                final_url TEXT,
+                http_status INTEGER DEFAULT 0,
+                load_time_ms INTEGER DEFAULT 0,
+                health_score INTEGER DEFAULT 0,
+                critical_count INTEGER DEFAULT 0,
+                warning_count INTEGER DEFAULT 0,
+                passed_count INTEGER DEFAULT 0,
+                mobile_overflow INTEGER DEFAULT 0,
+                screenshot_url TEXT,
+                report_json TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
         self.conn.commit()
 
     def is_seen(self, platform: str, post_id: str) -> bool:
@@ -148,6 +170,79 @@ class Storage:
         cur = self.conn.execute("DELETE FROM posts WHERE platform = ?", (platform,))
         self.conn.commit()
         return cur.rowcount
+
+    # ---- Web Audits (QA Web Auditor) ----
+    def save_audit(self, result: dict[str, Any]) -> int:
+        summary = result.get("summary") or {}
+        cur = self.conn.execute(
+            """
+            INSERT INTO web_audits (
+                audit_id, url, final_url, http_status, load_time_ms,
+                health_score, critical_count, warning_count, passed_count,
+                mobile_overflow, screenshot_url, report_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                result["audit_id"],
+                result["url"],
+                result.get("final_url", result["url"]),
+                int(result.get("http_status", 0)),
+                int(result.get("load_time_ms", 0)),
+                int(result.get("health_score", 0)),
+                int(summary.get("critical_count", len(result.get("critical") or []))),
+                int(summary.get("warning_count", len(result.get("warning") or []))),
+                int(summary.get("passed_count", len(result.get("passed") or []))),
+                1 if result.get("mobile_overflow") else 0,
+                result.get("screenshot_url", ""),
+                json.dumps(result, ensure_ascii=False),
+            ),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def list_audits(self, limit: int = 50) -> list[dict[str, Any]]:
+        cur = self.conn.execute(
+            "SELECT * FROM web_audits ORDER BY id DESC LIMIT ?",
+            (limit,),
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+    def get_audit(self, row_id: int) -> dict[str, Any] | None:
+        row = self.conn.execute(
+            "SELECT * FROM web_audits WHERE id = ?", (row_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def delete_audit(self, row_id: int) -> dict[str, Any] | None:
+        row = self.get_audit(row_id)
+        if not row:
+            return None
+        self.conn.execute("DELETE FROM web_audits WHERE id = ?", (row_id,))
+        self.conn.commit()
+        return row
+
+    def clear_audits(self) -> list[dict[str, Any]]:
+        rows = [
+            dict(r)
+            for r in self.conn.execute(
+                "SELECT audit_id, screenshot_url FROM web_audits"
+            ).fetchall()
+        ]
+        self.conn.execute("DELETE FROM web_audits")
+        self.conn.commit()
+        return rows
+
+    def audit_stats(self) -> dict[str, int]:
+        row = self.conn.execute(
+            """
+            SELECT COUNT(*) AS total,
+                   COALESCE(ROUND(AVG(health_score)), 0) AS avg_score,
+                   COALESCE(SUM(critical_count), 0) AS critical,
+                   COALESCE(SUM(warning_count), 0) AS warning
+            FROM web_audits
+            """
+        ).fetchone()
+        return {k: int(row[k]) for k in row.keys()}
 
     def close(self) -> None:
         self.conn.close()

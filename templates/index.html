@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>Threads Hunter • Bảng điều khiển</title>
+  <title>Threads Hunter • AI Command Center</title>
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%2309090b' stroke='%23ffffff' stroke-opacity='0.18' stroke-width='1.2'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23fafafa' stroke-opacity='0.22' stroke-width='1.2'/%3E%3Ccircle cx='16' cy='16' r='5.2' fill='none' stroke='%23fafafa' stroke-opacity='0.45' stroke-width='1.2'/%3E%3Cpath d='M16 16 L23.5 9.5' stroke='%23fafafa' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='23.5' cy='9.5' r='1.7' fill='%23fafafa'/%3E%3Ccircle cx='16' cy='16' r='1.8' fill='%23fafafa'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -62,8 +62,8 @@
   <div class="flex flex-col md:flex-row min-h-screen overflow-x-hidden">
     <!-- Mobile Sticky Header -->
     <header class="md:hidden sticky top-0 z-30 bg-[#09090b]/95 backdrop-blur border-b border-white/10" style="padding-top: env(safe-area-inset-top);">
-      <div class="flex items-center justify-between px-4 h-12">
-        <div class="flex items-center gap-2 text-sm font-semibold text-zinc-50">
+      <div class="flex items-center justify-between gap-2 px-3.5 h-12">
+        <div class="flex items-center gap-2 text-sm font-semibold text-zinc-50 min-w-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-5 h-5 shrink-0" aria-hidden="true">
             <rect x="1" y="1" width="30" height="30" rx="8" fill="#09090b" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.2"/>
             <circle cx="16" cy="16" r="9.5" fill="none" stroke="#fafafa" stroke-opacity="0.22" stroke-width="1.2"/>
@@ -72,9 +72,12 @@
             <circle cx="23.5" cy="9.5" r="1.7" fill="#fafafa"/>
             <circle cx="16" cy="16" r="1.8" fill="#fafafa"/>
           </svg>
-          <span>Threads Hunter</span>
+          <span class="truncate">Threads Hunter</span>
         </div>
-        <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+        <div class="inline-flex items-center rounded-lg border border-white/10 p-0.5 shrink-0" style="background:#111113">
+          <button type="button" data-nav="threads" class="mob-nav px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">Threads</button>
+          <button type="button" data-nav="qa" class="mob-nav px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">QA Auditor</button>
+        </div>
       </div>
     </header>
     <aside class="w-64 shrink-0 border-r border-white/10 p-4 hidden md:flex md:flex-col" style="background:#0b0b0d">
@@ -89,28 +92,43 @@
         </svg>
         <span>Threads Hunter</span>
       </div>
-      <div class="text-xs text-zinc-500 mb-6 pl-8">Săn bài viral &amp; nỗi đau</div>
+      <div class="text-xs text-zinc-500 mb-6 pl-8">AI Command Center</div>
+
       <div class="text-[11px] uppercase tracking-wider text-zinc-600 mb-2 px-1">Nền tảng</div>
-      <nav class="space-y-1">
-        <div class="flex items-center justify-between gap-2 rounded-lg bg-white/10 text-zinc-50 px-3 py-2 text-sm font-medium whitespace-nowrap">
-          <span class="inline-flex items-center gap-2"><i data-lucide="at-sign" class="w-4 h-4 text-zinc-300"></i>Threads</span>
-          <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+      <nav class="space-y-1 mb-5">
+        <button type="button" data-nav="threads" class="side-nav w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition">
+          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="at-sign" class="w-4 h-4 text-zinc-300 shrink-0"></i><span class="text-left truncate">Threads</span></span>
+          <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+        </button>
+        <div class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 opacity-50 cursor-not-allowed">
+          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="music-2" class="w-4 h-4 shrink-0"></i><span class="text-left truncate">TikTok</span></span>
+          <span class="badge text-zinc-500 shrink-0">Sắp ra mắt</span>
         </div>
-        <div class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 opacity-50 cursor-not-allowed whitespace-nowrap">
-          <span class="inline-flex items-center gap-2"><i data-lucide="music-2" class="w-4 h-4"></i>TikTok</span>
-          <span class="badge text-zinc-500">Sắp ra mắt</span>
-        </div>
-        <div class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 opacity-50 cursor-not-allowed whitespace-nowrap">
-          <span class="inline-flex items-center gap-2"><i data-lucide="clapperboard" class="w-4 h-4"></i>Video Studio</span>
-          <span class="badge text-zinc-500">Sắp ra mắt</span>
+        <div class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 opacity-50 cursor-not-allowed">
+          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="clapperboard" class="w-4 h-4 shrink-0"></i><span class="text-left truncate">Video Studio</span></span>
+          <span class="badge text-zinc-500 shrink-0">Sắp ra mắt</span>
         </div>
       </nav>
+
+      <div class="text-[11px] uppercase tracking-wider text-zinc-600 mb-2 px-1">AI Agents</div>
+      <nav class="space-y-1">
+        <button type="button" data-nav="qa" class="side-nav w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition">
+          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-zinc-300 shrink-0"></i><span class="text-left truncate">QA Auditor</span></span>
+          <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+        </button>
+        <div class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 opacity-50 cursor-not-allowed">
+          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="file-spreadsheet" class="w-4 h-4 shrink-0"></i><span class="text-left truncate">Document AI</span></span>
+          <span class="badge text-zinc-500 shrink-0">Sắp ra mắt</span>
+        </div>
+      </nav>
+
       <div class="mt-auto pt-4 border-t border-white/10 px-1 text-xs text-zinc-500">
         Built by <a href="https://dnh2506-del.github.io" target="_blank" rel="noopener noreferrer" class="text-zinc-500 hover:text-zinc-300 transition underline underline-offset-4 decoration-white/15">Han Dang</a>
       </div>
     </aside>
 
     <main class="flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full min-w-0">
+      <div id="view-threads">
       <header class="mb-6">
         <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Bảng điều khiển Threads</h1>
         <p class="text-sm text-zinc-500 mt-1">Chạy lượt săn, xem kết quả và gửi bài về Telegram chỉ với một chạm.</p>
@@ -221,6 +239,65 @@
         <div id="list" class="space-y-3"></div>
         <div id="empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có bài nào. Hãy bấm “Bắt đầu săn ngay”.</div>
       </section>
+      </div>
+
+      <!-- Tab: QA Web Auditor -->
+      <div id="view-qa" class="hidden">
+        <header class="mb-6">
+          <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">QA Web Auditor</h1>
+          <p class="text-sm text-zinc-500 mt-1">Kiểm thử tự động Desktop (1440×900) &amp; Mobile (390×844): Console JS, HTTP, ảnh vỡ, SEO và tràn ngang.</p>
+        </header>
+
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+          <div class="card p-4">
+            <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="clipboard-check" class="w-3.5 h-3.5 text-zinc-400"></i>Lượt kiểm thử</div>
+            <div id="qa-st-total" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
+          </div>
+          <div class="card p-4">
+            <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="activity" class="w-3.5 h-3.5 text-emerald-400"></i>Điểm trung bình</div>
+            <div id="qa-st-avg" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
+          </div>
+          <div class="card p-4">
+            <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="x-circle" class="w-3.5 h-3.5 text-rose-400"></i>Nghiêm trọng</div>
+            <div id="qa-st-crit" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
+          </div>
+          <div class="card p-4">
+            <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-300"></i>Cảnh báo</div>
+            <div id="qa-st-warn" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
+          </div>
+        </section>
+
+        <section class="card p-5 mb-6">
+          <label class="block text-xs text-zinc-400 mb-1.5" for="qa-url">URL trang web cần kiểm thử</label>
+          <div class="flex flex-col md:flex-row gap-3">
+            <div class="relative flex-1 min-w-0">
+              <i data-lucide="globe" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="qa-url" type="url" placeholder="https://goln.pages.dev" class="field pl-9 w-full h-10 text-base md:text-sm">
+            </div>
+            <button type="button" id="btn-audit" class="cta w-full justify-center md:w-auto h-10">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span>Bắt đầu kiểm thử</span>
+            </button>
+          </div>
+          <div id="qa-loading" class="hidden mt-4 flex items-center gap-2.5 text-xs text-zinc-400">
+            <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-zinc-200 shrink-0"></i>
+            <span>Đang chạy Chromium sạch trên Desktop (1440×900) và Mobile (390×844), chụp ảnh màn hình...</span>
+          </div>
+        </section>
+
+        <!-- Active Audit Report -->
+        <section id="qa-report-wrap" class="hidden mb-6"></section>
+
+        <!-- Audit History -->
+        <section>
+          <div class="flex items-center justify-between gap-3 mb-3">
+            <h2 class="text-sm font-medium text-zinc-300 flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-zinc-500"></i>Lịch sử kiểm thử</h2>
+            <button type="button" id="qa-btn-clear" class="btn btn-danger h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm hidden"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
+          </div>
+          <div id="qa-history" class="space-y-2.5"></div>
+          <div id="qa-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có lượt kiểm thử nào. Nhập URL và bấm “Bắt đầu kiểm thử”.</div>
+        </section>
+      </div>
     </main>
   </div>
 
@@ -286,9 +363,9 @@
     if (!ok) throw new Error("Trình duyệt không hỗ trợ copy tự động");
   }
 
-  async function api(url, opts = {}) {
+  async function api(url, opts = {}, timeoutMs = 15000) {
     const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 15000);
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const r = await fetch(url, { ...opts, signal: ctrl.signal });
       if (!r.ok) {
@@ -299,7 +376,7 @@
       return await r.json();
     } catch (err) {
       if (err && err.name === "AbortError") {
-        throw new Error("Kết nối quá thời gian (15s), vui lòng thử lại.");
+        throw new Error(`Kết nối quá thời gian (${Math.round(timeoutMs / 1000)}s), vui lòng thử lại.`);
       }
       throw err;
     } finally {
@@ -495,6 +572,326 @@
     } catch (e) { /* bỏ qua lỗi mạng tạm thời */ }
   }
 
+  // ---- Navigation (Threads vs QA Web Auditor) ----
+  let activeView = "threads";
+  let auditsCache = [];
+  let selectedAuditId = null;
+
+  function setView(view) {
+    activeView = view;
+    $("view-threads").classList.toggle("hidden", view !== "threads");
+    $("view-qa").classList.toggle("hidden", view !== "qa");
+    document.querySelectorAll(".side-nav").forEach(b => {
+      const on = b.dataset.nav === view;
+      b.classList.toggle("bg-white/10", on);
+      b.classList.toggle("text-zinc-50", on);
+      b.classList.toggle("text-zinc-400", !on);
+      b.classList.toggle("hover:bg-white/5", !on);
+      b.classList.toggle("hover:text-zinc-200", !on);
+    });
+    document.querySelectorAll(".mob-nav").forEach(b => {
+      const on = b.dataset.nav === view;
+      b.classList.toggle("bg-white/10", on);
+      b.classList.toggle("text-zinc-50", on);
+      b.classList.toggle("text-zinc-400", !on);
+    });
+    if (view === "qa") loadAudits();
+    refreshIcons();
+  }
+
+  document.querySelectorAll("[data-nav]").forEach(b => {
+    b.addEventListener("click", () => setView(b.dataset.nav));
+  });
+
+  function scoreTone(score) {
+    if (score >= 80) return { stroke: "#34d399", text: "text-emerald-400", label: "Tốt" };
+    if (score >= 50) return { stroke: "#fbbf24", text: "text-amber-300", label: "Cần cải thiện" };
+    return { stroke: "#fb7185", text: "text-rose-400", label: "Có lỗi nặng" };
+  }
+
+  const fmtMs = (n) => Number(n || 0).toLocaleString("vi-VN").replace(/,/g, ".");
+
+  function renderFindingsGroup(title, items, dotClass, borderClass, iconName) {
+    if (!items || items.length === 0) return "";
+    const rows = items.map(it => {
+      const isUrl = it.detail && (/^https?:\/\//i.test(it.detail) || /^\[[^\]]+\]\s+https?:\/\//i.test(it.detail));
+      const wrapCls = isUrl ? "break-all" : "break-words";
+      return `
+      <li class="rounded-lg bg-[#09090b] border border-white/10 px-3 py-2.5">
+        <div class="text-xs font-medium text-zinc-100 break-words">${esc(it.title)}</div>
+        ${it.detail ? `<div class="text-[11px] text-zinc-400 mt-0.5 ${wrapCls}">${esc(it.detail)}</div>` : ""}
+      </li>`;
+    }).join("");
+    return `
+      <div class="rounded-xl border ${borderClass} bg-[#0d0d0f] p-3.5">
+        <div class="flex items-center justify-between mb-2.5">
+          <div class="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+            <i data-lucide="${iconName}" class="w-3.5 h-3.5 ${dotClass}"></i>
+            <span>${title}</span>
+          </div>
+          <span class="badge tabular-nums">${items.length}</span>
+        </div>
+        <ul class="space-y-2">${rows}</ul>
+      </div>
+    `;
+  }
+
+  function buildAuditMarkdown(a) {
+    const lines = [
+      `# Báo cáo QA Web Auditor`,
+      ``,
+      `- **URL**: ${a.final_url || a.url}`,
+      `- **Thời gian (UTC+7)**: ${a.created_at || ""}`,
+      `- **Health Score**: ${a.health_score}/100`,
+      `- **HTTP Status**: ${a.http_status || 200}`,
+      `- **Thời gian tải**: ${fmtMs(a.load_time_ms)} ms`,
+      `- **Tràn ngang Mobile (390px)**: ${a.mobile_overflow ? `Có (+${a.mobile_overflow_px || 0}px)` : "Không"}`,
+      ``,
+    ];
+    const addSec = (heading, arr) => {
+      lines.push(`## ${heading} (${(arr || []).length})`);
+      if (!arr || !arr.length) {
+        lines.push(`- Không có mục nào.`);
+      } else {
+        arr.forEach(it => lines.push(`- **${it.title}**${it.detail ? ` — ${it.detail}` : ""}`));
+      }
+      lines.push("");
+    };
+    addSec("Nghiêm trọng (Critical)", a.critical);
+    addSec("Cảnh báo (Warning)", a.warning);
+    addSec("Đạt chuẩn (Passed)", a.passed);
+    return lines.join("\n");
+  }
+
+  function downloadMarkdown(a) {
+    const md = buildAuditMarkdown(a);
+    const blob = new Blob(["\ufeff" + md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const el = document.createElement("a");
+    el.href = url;
+    el.download = `qa_audit_${a.audit_id || a.id}.md`;
+    document.body.appendChild(el);
+    el.click();
+    document.body.removeChild(el);
+    URL.revokeObjectURL(url);
+    toast("Đã tải báo cáo Markdown (.md)");
+  }
+
+  function renderActiveAudit(a) {
+    const wrap = $("qa-report-wrap");
+    if (!a) {
+      wrap.classList.add("hidden");
+      wrap.innerHTML = "";
+      return;
+    }
+    const tone = scoreTone(a.health_score);
+    const radius = 32;
+    const circ = 2 * Math.PI * radius;
+    const offset = circ * (1 - Math.max(0, Math.min(100, a.health_score)) / 100);
+    const imgHtml = a.screenshot_url
+      ? `<a href="${esc(a.screenshot_url)}" target="_blank" rel="noopener" class="block max-h-[600px] overflow-y-auto rounded-xl border border-white/10 bg-[#09090b] hover:border-white/25 transition">
+           <img src="${esc(a.screenshot_url)}" alt="Mobile screenshot" class="w-full h-auto block">
+         </a>`
+      : `<div class="rounded-xl border border-white/10 p-8 text-center text-xs text-zinc-500">Không có ảnh chụp</div>`;
+
+    wrap.innerHTML = `
+      <div class="card p-5">
+        <div class="flex flex-col md:flex-row md:items-center gap-4 pb-4 border-b border-white/10">
+          <div class="flex items-center gap-4 min-w-0">
+            <div class="relative w-20 h-20 shrink-0">
+              <svg viewBox="0 0 80 80" class="w-20 h-20 -rotate-90">
+                <circle cx="40" cy="40" r="${radius}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6"/>
+                <circle cx="40" cy="40" r="${radius}" fill="none" stroke="${tone.stroke}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span class="text-xl font-semibold text-zinc-50 tabular-nums">${a.health_score}</span>
+                <span class="text-[10px] text-zinc-500">/100</span>
+              </div>
+            </div>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <a href="${esc(a.final_url || a.url)}" target="_blank" rel="noopener" class="text-sm font-semibold text-zinc-50 hover:underline break-all">${esc(a.final_url || a.url)}</a>
+                <span class="badge ${tone.text}">${tone.label}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-zinc-400 tabular-nums">
+                <span class="inline-flex items-center gap-1"><i data-lucide="gauge" class="w-3.5 h-3.5 text-zinc-500"></i>${fmtMs(a.load_time_ms)} ms</span>
+                <span class="inline-flex items-center gap-1"><i data-lucide="server" class="w-3.5 h-3.5 text-zinc-500"></i>HTTP ${a.http_status || 200}</span>
+                <span class="inline-flex items-center gap-1"><i data-lucide="smartphone" class="w-3.5 h-3.5 ${a.mobile_overflow ? "text-rose-400" : "text-emerald-400"}"></i>${a.mobile_overflow ? `Tràn ngang +${a.mobile_overflow_px || 0}px` : "Mobile chuẩn"}</span>
+                <span class="inline-flex items-center gap-1 text-zinc-500"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${esc(a.created_at || "")}</span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 w-full sm:w-auto md:ml-auto shrink-0">
+            <button type="button" id="qa-export-md" class="btn w-full sm:w-auto justify-center px-3 py-2 text-xs"><i data-lucide="file-down" class="w-3.5 h-3.5"></i>Xuất báo cáo (.md)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
+          <div class="lg:col-span-8 space-y-3">
+            ${renderFindingsGroup("Nghiêm trọng", a.critical, "text-rose-400", "border-rose-500/20", "x-circle")}
+            ${renderFindingsGroup("Cảnh báo", a.warning, "text-amber-300", "border-amber-500/20", "alert-triangle")}
+            ${renderFindingsGroup("Đạt chuẩn", a.passed, "text-emerald-400", "border-emerald-500/20", "check-circle-2")}
+          </div>
+          <div class="lg:col-span-4 lg:sticky lg:top-6 self-start">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="text-xs font-medium text-zinc-400 flex items-center gap-1.5 whitespace-nowrap">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5 shrink-0"></i>Ảnh Mobile (390×844)
+              </div>
+              ${a.screenshot_url ? `<a href="${esc(a.screenshot_url)}" target="_blank" rel="noopener" class="text-xs text-zinc-400 hover:text-zinc-200 transition whitespace-nowrap">Ảnh gốc ↗</a>` : ""}
+            </div>
+            <div class="max-w-[260px] mx-auto lg:max-w-none">${imgHtml}</div>
+          </div>
+        </div>
+      </div>
+    `;
+    wrap.classList.remove("hidden");
+    $("qa-export-md").addEventListener("click", () => downloadMarkdown(a));
+    refreshIcons();
+  }
+
+  function renderAuditHistory() {
+    const box = $("qa-history");
+    $("qa-empty").classList.toggle("hidden", auditsCache.length > 0);
+    $("qa-btn-clear").classList.toggle("hidden", auditsCache.length === 0);
+    box.innerHTML = auditsCache.map(a => {
+      const tone = scoreTone(a.health_score);
+      const selected = a.id === selectedAuditId ? "border-white/30 bg-white/[0.03]" : "";
+      const hasIssues = Boolean(a.critical_count || a.warning_count);
+      const bothIssues = Boolean(a.critical_count && a.warning_count);
+      return `
+        <article class="card p-3.5 flex flex-wrap items-center justify-between gap-3 hover:border-white/20 transition cursor-pointer ${selected}" data-audit-id="${a.id}">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="w-10 h-10 rounded-lg border border-white/10 bg-[#09090b] flex items-center justify-center font-semibold text-sm tabular-nums shrink-0 ${tone.text}">${a.health_score}</div>
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-zinc-100 truncate">${esc(a.url)}</div>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-zinc-500 tabular-nums">
+                <span>${esc(a.created_at || "")}</span>
+                <span>•</span>
+                <span>${fmtMs(a.load_time_ms)} ms</span>
+                ${hasIssues ? `<span class="hidden sm:inline">•</span>` : ""}
+                ${a.critical_count ? `<span class="text-rose-400">${a.critical_count} nghiêm trọng</span>` : ""}
+                ${bothIssues ? `<span>•</span>` : ""}
+                ${a.warning_count ? `<span class="text-amber-300">${a.warning_count} cảnh báo</span>` : ""}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" class="btn px-2.5 py-1.5 text-xs" data-qa-act="md" title="Xuất Markdown"><i data-lucide="file-down" class="w-3.5 h-3.5"></i><span class="hidden md:inline">.md</span></button>
+            <button type="button" class="btn btn-danger px-2.5 py-1.5 text-xs" data-qa-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </article>
+      `;
+    }).join("");
+    refreshIcons();
+  }
+
+  async function loadAudits() {
+    try {
+      const data = await api("/api/audits");
+      auditsCache = data.audits || [];
+      $("qa-st-total").textContent = data.stats.total;
+      $("qa-st-avg").textContent = data.stats.avg_score;
+      $("qa-st-crit").textContent = data.stats.critical;
+      $("qa-st-warn").textContent = data.stats.warning;
+      if (auditsCache.length && !auditsCache.some(x => x.id === selectedAuditId)) {
+        selectedAuditId = auditsCache[0].id;
+      }
+      if (!auditsCache.length) selectedAuditId = null;
+      renderAuditHistory();
+      renderActiveAudit(auditsCache.find(x => x.id === selectedAuditId) || null);
+    } catch (err) {
+      toast("Lỗi tải lịch sử QA: " + err.message);
+    }
+  }
+
+  $("qa-history").addEventListener("click", (e) => {
+    const card = e.target.closest("article[data-audit-id]");
+    if (!card) return;
+    const id = Number(card.dataset.auditId);
+    const item = auditsCache.find(x => x.id === id);
+    if (!item) return;
+
+    const btn = e.target.closest("button[data-qa-act]");
+    if (btn) {
+      e.stopPropagation();
+      const act = btn.dataset.qaAct;
+      if (act === "md") {
+        downloadMarkdown(item);
+      } else if (act === "del") {
+        openConfirm({
+          title: "Xóa bản ghi kiểm thử?",
+          desc: `Kết quả kiểm thử cho ${item.url} và ảnh chụp màn hình sẽ bị xóa khỏi lịch sử.`,
+          confirmLabel: "Xóa bản ghi",
+          onConfirm: async () => {
+            await api(`/api/audits/${id}`, { method: "DELETE" });
+            toast("Đã xóa bản ghi kiểm thử");
+            if (selectedAuditId === id) selectedAuditId = null;
+            await loadAudits();
+          },
+        });
+      }
+      return;
+    }
+
+    selectedAuditId = id;
+    renderAuditHistory();
+    renderActiveAudit(item);
+  });
+
+  async function runAudit() {
+    const rawUrl = $("qa-url").value.trim();
+    if (!rawUrl) {
+      toast("Vui lòng nhập URL cần kiểm thử");
+      $("qa-url").focus();
+      return;
+    }
+    const btn = $("btn-audit");
+    btn.disabled = true;
+    btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang kiểm thử...</span>';
+    $("qa-loading").classList.remove("hidden");
+    refreshIcons();
+    try {
+      const res = await api(
+        "/api/audit",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: rawUrl }) },
+        65000
+      );
+      selectedAuditId = res.audit.id;
+      toast(`Hoàn tất kiểm thử • Điểm ${res.audit.health_score}/100`);
+      await loadAudits();
+    } catch (err) {
+      toast("Lỗi: " + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<i data-lucide="shield-check" class="w-4 h-4"></i><span>Bắt đầu kiểm thử</span>';
+      $("qa-loading").classList.add("hidden");
+      refreshIcons();
+    }
+  }
+
+  $("btn-audit").addEventListener("click", runAudit);
+  $("qa-url").addEventListener("keydown", (e) => { if (e.key === "Enter") runAudit(); });
+  $("qa-btn-clear").addEventListener("click", () => {
+    openConfirm({
+      title: "Dọn sạch toàn bộ lịch sử kiểm thử?",
+      desc: "Tất cả kết quả kiểm thử và ảnh chụp Mobile đã lưu sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
+      confirmLabel: "Dọn sạch",
+      onConfirm: async () => {
+        const r = await api("/api/audits", { method: "DELETE" });
+        auditsCache = [];
+        selectedAuditId = null;
+        $("qa-st-total").textContent = "0";
+        $("qa-st-avg").textContent = "0";
+        $("qa-st-crit").textContent = "0";
+        $("qa-st-warn").textContent = "0";
+        renderAuditHistory();
+        renderActiveAudit(null);
+        toast(`Đã dọn sạch ${r.deleted} bản ghi`);
+      },
+    });
+  });
+
+  setView("threads");
   setTabs();
   syncPresets();
   refreshIcons();

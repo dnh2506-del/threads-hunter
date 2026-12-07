@@ -1,5 +1,7 @@
+import asyncio
 import csv
 import io
+import json
 import sys
 import threading
 from datetime import datetime, timedelta
@@ -8,12 +10,14 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from core.browser import open_browser
 from core.notifier import TelegramNotifier
 from core.storage import Storage
 from platforms.threads import ThreadsHunter, clean_post_content
+from platforms.web_auditor import AUDITS_DIR, audit_website
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -21,7 +25,12 @@ if hasattr(sys.stdout, "reconfigure"):
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_FILE = BASE_DIR / "templates" / "index.html"
 
-app = FastAPI(title="Threads Hunter Dashboard")
+app = FastAPI(title="Threads Hunter • AI Command Center")
+AUDITS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static/audits", StaticFiles(directory=str(AUDITS_DIR)), name="audits")
+
+_audit_lock = threading.Lock()
+_audit_running = False
 
 # ---- Trạng thái săn (khóa chống chạy trùng khi Chrome đang mở profile) ----
 _state_lock = threading.Lock()
@@ -225,6 +234,105 @@ def api_send(post_id: int) -> dict[str, Any]:
         if not notifier.send_post(post):
             raise HTTPException(status_code=502, detail="Gửi Telegram thất bại, xem log server.")
         storage.mark_sent(post_id)
+    return {"ok": True}
+
+
+class AuditRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=500)
+
+
+def _serialize_audit(row: dict[str, Any]) -> dict[str, Any]:
+    report: dict[str, Any] = {}
+    if row.get("report_json"):
+        try:
+            report = json.loads(row["report_json"])
+        except Exception:
+            report = {}
+    return {
+        "id": row["id"],
+        "audit_id": row["audit_id"],
+        "url": row["url"],
+        "final_url": row.get("final_url") or row["url"],
+        "http_status": row.get("http_status", 0),
+        "load_time_ms": row.get("load_time_ms", 0),
+        "health_score": row.get("health_score", 0),
+        "critical_count": row.get("critical_count", 0),
+        "warning_count": row.get("warning_count", 0),
+        "passed_count": row.get("passed_count", 0),
+        "mobile_overflow": bool(row.get("mobile_overflow")),
+        "mobile_overflow_px": report.get("mobile_overflow_px", 0),
+        "screenshot_url": row.get("screenshot_url") or "",
+        "seo": report.get("seo") or {},
+        "critical": report.get("critical") or [],
+        "warning": report.get("warning") or [],
+        "passed": report.get("passed") or [],
+        "created_at": _format_vn_time(row.get("created_at")),
+    }
+
+
+@app.post("/api/audit")
+async def api_run_audit(req: AuditRequest) -> dict[str, Any]:
+    global _audit_running
+    with _audit_lock:
+        if _audit_running:
+            raise HTTPException(
+                status_code=409,
+                detail="Đang có một phiên kiểm thử QA chạy, vui lòng đợi hoàn tất.",
+            )
+        _audit_running = True
+
+    try:
+        result = await asyncio.to_thread(audit_website, req.url)
+        with Storage() as storage:
+            row_id = storage.save_audit(result)
+            row = storage.get_audit(row_id)
+            stats = storage.audit_stats()
+        return {"audit": _serialize_audit(row), "stats": stats}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Kiểm thử thất bại: {exc}") from exc
+    finally:
+        with _audit_lock:
+            _audit_running = False
+
+
+@app.get("/api/audits")
+def api_list_audits() -> dict[str, Any]:
+    with Storage() as storage:
+        rows = storage.list_audits()
+        return {"audits": [_serialize_audit(r) for r in rows], "stats": storage.audit_stats()}
+
+
+@app.delete("/api/audits")
+def api_clear_audits() -> dict[str, Any]:
+    with Storage() as storage:
+        rows = storage.clear_audits()
+    for row in rows:
+        aid = row.get("audit_id")
+        if aid:
+            png = AUDITS_DIR / f"{aid}.png"
+            try:
+                png.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return {"ok": True, "deleted": len(rows)}
+
+
+@app.delete("/api/audits/{audit_row_id}")
+def api_delete_audit(audit_row_id: int) -> dict[str, Any]:
+    with Storage() as storage:
+        deleted = storage.delete_audit(audit_row_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi kiểm thử.")
+    aid = deleted.get("audit_id")
+    if aid:
+        png = AUDITS_DIR / f"{aid}.png"
+        if png.exists():
+            try:
+                png.unlink()
+            except OSError:
+                pass
     return {"ok": True}
 
 
