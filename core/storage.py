@@ -140,6 +140,10 @@ class Storage:
             )
             """
         )
+        # Migration an toàn cho DB cũ: thêm cột storyboard_json nếu chưa có.
+        cols = {row[1] for row in self.conn.execute("PRAGMA table_info(generated_videos)").fetchall()}
+        if "storyboard_json" not in cols:
+            self.conn.execute("ALTER TABLE generated_videos ADD COLUMN storyboard_json TEXT")
         self.conn.commit()
 
     def is_seen(self, platform: str, post_id: str) -> bool:
@@ -507,8 +511,8 @@ class Storage:
         cur = self.conn.execute(
             """
             INSERT INTO generated_videos (
-                filename, title, voice, model_used, voice_script, slides_json, duration_sec
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                filename, title, voice, model_used, voice_script, slides_json, duration_sec, storyboard_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 v["filename"],
@@ -518,6 +522,7 @@ class Storage:
                 v.get("voice_script", ""),
                 json.dumps(v.get("slides") or [], ensure_ascii=False),
                 float(v.get("duration", 0)),
+                json.dumps(v.get("storyboard"), ensure_ascii=False) if v.get("storyboard") else None,
             ),
         )
         self.conn.commit()

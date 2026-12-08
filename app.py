@@ -31,8 +31,8 @@ from platforms.web_auditor import (
     clear_audit_files,
     run_visual_review,
 )
-from core.video_maker import VIDEOS_DIR, clear_video_files, safe_video_path
-from platforms.video_studio import create_video
+from core.video_maker import VIDEOS_DIR, clear_video_files, safe_video_path, scene_summary
+from platforms.video_studio import create_video, parse_storyboard, revise_video
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -618,7 +618,15 @@ _video_running = False
 class VideoRequest(BaseModel):
     content: str = Field(..., min_length=1, max_length=6000)
     use_ai: bool = False
-    voice: str = Field("female", pattern="^(female|male)$")
+    voice: str = Field("nu_ke_chuyen", max_length=40)
+    theme: str = Field("", max_length=24)
+
+
+class VideoReviseRequest(BaseModel):
+    video_id: int
+    instruction: str = Field(..., min_length=1, max_length=1200)
+    voice: str = Field("", max_length=40)
+    theme: str = Field("", max_length=24)
 
 
 def _serialize_video(row: dict[str, Any]) -> dict[str, Any]:
@@ -636,6 +644,8 @@ def _serialize_video(row: dict[str, Any]) -> dict[str, Any]:
         "model_used": row.get("model_used") or "",
         "voice_script": row.get("voice_script") or "",
         "slides": slides,
+        "storyboard": parse_storyboard(row.get("storyboard_json")),
+        "scene_summary": scene_summary(parse_storyboard(row.get("storyboard_json")) or {}),
         "duration": row.get("duration_sec") or 0,
         "created_at": _format_vn_time(row.get("created_at")),
     }
@@ -649,8 +659,7 @@ async def api_video_generate(req: VideoRequest) -> dict[str, Any]:
             raise HTTPException(status_code=409, detail="Đang có một video đang được dựng, vui lòng đợi hoàn tất.")
         _video_running = True
     try:
-        result = await create_video(req.content, req.use_ai, req.voice)
-        result["voice"] = req.voice
+        result = await create_video(req.content, req.use_ai, req.voice, req.theme)
         with Storage() as storage:
             row_id = storage.save_video(result)
             row = storage.get_video(row_id)
@@ -659,6 +668,35 @@ async def api_video_generate(req: VideoRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Dựng video thất bại: {exc}") from exc
+    finally:
+        with _video_lock:
+            _video_running = False
+
+
+@app.post("/api/video/revise")
+async def api_video_revise(req: VideoReviseRequest) -> dict[str, Any]:
+    global _video_running
+    with Storage() as storage:
+        old = storage.get_video(req.video_id)
+    if not old:
+        raise HTTPException(status_code=404, detail="Không tìm thấy video.")
+    old_board = parse_storyboard(old.get("storyboard_json"))
+    if not old_board:
+        raise HTTPException(status_code=400, detail="Video đời cũ chưa có storyboard, hãy tạo video mới để chỉnh sửa.")
+    with _video_lock:
+        if _video_running:
+            raise HTTPException(status_code=409, detail="Đang có một video đang được dựng, vui lòng đợi hoàn tất.")
+        _video_running = True
+    try:
+        result = await revise_video(old_board, req.instruction, req.voice or old.get("voice") or "", req.theme)
+        with Storage() as storage:
+            row_id = storage.save_video(result)
+            row = storage.get_video(row_id)
+        return {"video": _serialize_video(row)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Sửa video thất bại: {exc}") from exc
     finally:
         with _video_lock:
             _video_running = False

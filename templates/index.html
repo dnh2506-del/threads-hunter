@@ -374,25 +374,45 @@
       <div id="view-video" class="hidden">
         <header class="mb-6">
           <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Video Studio</h1>
-          <p class="text-sm text-zinc-500 mt-1">Biến nội dung thành video dọc 9:16 có giọng đọc tiếng Việt và slide tiêu đề chỉ trong vài giây.</p>
+          <p class="text-sm text-zinc-500 mt-1">AI Web-Motion Studio: dựng video hoạt họa UI dọc 9:16 khớp giọng đọc tiếng Việt từng cảnh, có thể sửa từng cảnh bằng Chat Đạo diễn.</p>
         </header>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-6">
           <section class="card p-5 lg:col-span-7 min-w-0 flex flex-col">
+            <div class="inline-flex self-start items-center gap-1 p-1 mb-4 rounded-xl border border-white/10 bg-white/[0.03]" role="tablist">
+              <button type="button" role="tab" aria-selected="true" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/10 text-zinc-50 border border-white/10"><i data-lucide="wand-2" class="w-3.5 h-3.5"></i>AI Motion</button>
+              <button type="button" role="tab" aria-selected="false" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-500 opacity-60 cursor-not-allowed"><i data-lucide="scissors" class="w-3.5 h-3.5"></i>Auto-Edit Clip<span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] leading-none border border-white/10 text-zinc-400">Sắp ra mắt</span></button>
+            </div>
             <label class="block mb-4 flex-1 flex flex-col">
               <span class="text-xs text-zinc-400">Nội dung / ý tưởng (dán bài Threads, TikTok hoặc tự viết)</span>
-              <textarea id="vs-content" rows="8" maxlength="6000" placeholder="Ví dụ: 3 mẹo dùng AI tự động hóa công việc văn phòng..." class="field mt-1.5 block w-full flex-1 text-base lg:text-sm break-words resize-none"></textarea>
+              <textarea id="vs-content" rows="8" maxlength="6000" placeholder="Dán ý tưởng, bài Threads/TikTok, hoặc URL trang web cần làm video giới thiệu..." class="field mt-1.5 block w-full flex-1 text-base lg:text-sm break-words resize-none"></textarea>
             </label>
 
             <div class="flex flex-wrap items-end gap-x-5 gap-y-4">
               <div class="w-full sm:w-auto">
                 <span class="text-xs text-zinc-400 block mb-1.5">Giọng đọc</span>
-                <div class="relative w-full sm:w-48">
+                <div class="relative w-full sm:min-w-[215px]">
                   <select id="vs-voice" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
-                    <option value="female">Nữ — Hoài My</option>
-                    <option value="male">Nam — Nam Minh</option>
+                    <option value="nu_review">Nữ — Review Nhanh</option>
+                    <option value="nu_ke_chuyen" selected>Nữ — Kể chuyện</option>
+                    <option value="nu_diu_dang">Nữ — Dịu dàng</option>
+                    <option value="nam_tech">Nam — Tech Tốc độ</option>
+                    <option value="nam_podcast">Nam — Podcast Trầm ấm</option>
+                    <option value="nam_nang_luong">Nam — Năng lượng</option>
                   </select>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+              </div>
+              <div class="w-full sm:w-auto">
+                <span class="text-xs text-zinc-400 block mb-1.5">Phong cách</span>
+                <div class="relative w-full sm:w-44">
+                  <select id="vs-theme" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
+                    <option value="linear-dark" selected>Linear Dark</option>
+                    <option value="cyber-neon">Cyber Neon</option>
+                    <option value="apple-light">Apple Light</option>
+                    <option value="sunset-glow">Sunset Glow</option>
+                  </select>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"></i>
                 </div>
               </div>
               <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
@@ -420,6 +440,12 @@
                 <button type="button" id="vs-btn-download" class="btn min-h-[40px] lg:min-h-0 px-3 py-2 text-xs"><i data-lucide="download" class="w-3.5 h-3.5"></i>Tải video</button>
                 <button type="button" id="vs-btn-share" class="btn min-h-[40px] lg:min-h-0 px-3 py-2 text-xs hidden"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>Chia sẻ</button>
               </div>
+            </div>
+            <div id="vs-director" class="hidden mt-4 pt-4 border-t border-white/10">
+              <div class="text-xs font-medium text-zinc-400 mb-1.5 flex items-center gap-1.5"><i data-lucide="message-square" class="w-3.5 h-3.5"></i>Chat Đạo diễn</div>
+              <div id="vs-scenes" class="text-[11px] text-zinc-500 break-words mb-2.5"></div>
+              <textarea id="vs-revise-text" rows="3" maxlength="1200" placeholder='Góp ý sửa cảnh: vd "Đổi cảnh 2 sang biểu đồ số nhảy, đổi tông tím, bỏ cảnh 4"...' class="field block w-full text-base lg:text-sm break-words resize-none"></textarea>
+              <button type="button" id="vs-btn-revise" class="cta w-full justify-center min-h-[40px] mt-2.5"><i data-lucide="wand-2" class="w-4 h-4"></i><span>Sửa &amp; Xuất lại</span></button>
             </div>
           </section>
         </div>
@@ -2307,17 +2333,31 @@
     vsCurrent = v;
     if (!v) {
       releaseVideoEl();
+      $("vs-director").classList.add("hidden");
+      $("vs-revise-text").value = "";
       $("vs-preview-box").classList.add("hidden");
       $("vs-preview-empty").classList.remove("hidden");
       return;
     }
     const el = $("vs-video");
-    el.src = v.url;
+    const sep = v.url.includes("?") ? "&" : "?";
+    el.src = `${v.url}${sep}t=${Date.now()}`;
     el.load();
     $("vs-preview-empty").classList.add("hidden");
     $("vs-preview-box").classList.remove("hidden");
     $("vs-meta").textContent = `${Number(v.duration || 0).toFixed(0)} giây • ${v.model_used || ""} • ${v.created_at || ""}`;
     $("vs-btn-share").classList.toggle("hidden", !vsCanShare);
+    const hasBoard = !!(v.storyboard && v.storyboard.scenes && v.storyboard.scenes.length);
+    $("vs-director").classList.toggle("hidden", !hasBoard);
+    $("vs-scenes").textContent = hasBoard ? (v.scene_summary || "") : "";
+    if (hasBoard) {
+      if (v.storyboard.theme && [...$("vs-theme").options].some(o => o.value === v.storyboard.theme)) {
+        $("vs-theme").value = v.storyboard.theme;
+      }
+      if (v.voice && [...$("vs-voice").options].some(o => o.value === v.voice)) {
+        $("vs-voice").value = v.voice;
+      }
+    }
     refreshIcons();
   }
 
@@ -2347,14 +2387,22 @@
     } catch (err) { toast("Lỗi: " + err.message); }
   }
 
-  function setVsRunning(on) {
+  function setVsRunning(on, mode = "make") {
     vsRunning = on;
-    const btn = $("vs-btn-make");
-    btn.disabled = on;
-    btn.innerHTML = on
-      ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang dựng video...</span>'
-      : '<i data-lucide="clapperboard" class="w-4 h-4"></i><span>Tạo video</span>';
+    const makeBtn = $("vs-btn-make");
+    const revBtn = $("vs-btn-revise");
+    makeBtn.disabled = on;
+    revBtn.disabled = on;
     $("vs-btn-clear").disabled = on;
+    if (mode === "make") {
+      makeBtn.innerHTML = on
+        ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang dựng video...</span>'
+        : '<i data-lucide="clapperboard" class="w-4 h-4"></i><span>Tạo video</span>';
+    } else if (mode === "revise") {
+      revBtn.innerHTML = on
+        ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang sửa &amp; render...</span>'
+        : '<i data-lucide="wand-2" class="w-4 h-4"></i><span>Sửa &amp; Xuất lại</span>';
+    }
     refreshIcons();
   }
 
@@ -2362,13 +2410,13 @@
     if (vsRunning) return;
     const content = $("vs-content").value.trim();
     if (!content) { toast("Vui lòng nhập nội dung để làm video"); $("vs-content").focus(); return; }
-    setVsRunning(true);
+    setVsRunning(true, "make");
     $("vs-status").textContent = "Đang xử lý kịch bản, giọng đọc & render MP4...";
     try {
       const res = await api("/api/video/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, use_ai: $("vs-ai").checked, voice: $("vs-voice").value }),
+        body: JSON.stringify({ content, use_ai: $("vs-ai").checked, voice: $("vs-voice").value, theme: $("vs-theme").value }),
       }, 240000);
       $("vs-status").textContent = "Hoàn tất!";
       toast("Đã dựng xong video");
@@ -2378,7 +2426,32 @@
       $("vs-status").textContent = "Lỗi: " + err.message;
       toast("Lỗi: " + err.message);
     } finally {
-      setVsRunning(false);
+      setVsRunning(false, "make");
+    }
+  });
+
+  $("vs-btn-revise").addEventListener("click", async () => {
+    if (vsRunning || !vsCurrent) return;
+    const instruction = $("vs-revise-text").value.trim();
+    if (!instruction) { toast("Hãy nhập góp ý để sửa video"); $("vs-revise-text").focus(); return; }
+    setVsRunning(true, "revise");
+    $("vs-status").textContent = "Đạo diễn đang sửa storyboard & render lại MP4...";
+    try {
+      const res = await api("/api/video/revise", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ video_id: vsCurrent.id, instruction, voice: $("vs-voice").value, theme: $("vs-theme").value }),
+      }, 240000);
+      $("vs-status").textContent = "Hoàn tất!";
+      toast("Đã sửa & xuất lại video");
+      $("vs-revise-text").value = "";
+      await loadVideos();
+      showVideo(vsCache.find(x => x.id === res.video.id) || res.video);
+    } catch (err) {
+      $("vs-status").textContent = "Lỗi: " + err.message;
+      toast("Lỗi: " + err.message);
+    } finally {
+      setVsRunning(false, "revise");
     }
   });
 
