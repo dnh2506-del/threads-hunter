@@ -2,6 +2,7 @@ import hashlib
 import random
 import re
 import time
+import unicodedata
 from typing import Any, Callable
 from urllib.parse import quote
 
@@ -202,10 +203,15 @@ _TRAILING_JUNK_LINE_RE = re.compile(
 )
 
 
+_BOX_JUNK_RE = re.compile("[\uFFFC\uFFFD\u25A1\uE000-\uF8FF\uFE0F\u200D]+")
+
+
 def clean_post_content(text: str) -> str:
     """Clean Threads carousel counters and UI noise while preserving all emojis."""
     if not text:
         return ""
+    text = unicodedata.normalize("NFC", text)
+    text = _BOX_JUNK_RE.sub("", text)
     cleaned = _EDGE_NOISE_LINE_RE.sub("", text)
     cleaned = _CAROUSEL_LINE_RE.sub("", cleaned)
     cleaned = _LEADING_NOISE_RE.sub("", cleaned)

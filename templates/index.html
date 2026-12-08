@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Threads Hunter • AI Command Center</title>
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%2309090b' stroke='%23ffffff' stroke-opacity='0.18' stroke-width='1.2'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23fafafa' stroke-opacity='0.22' stroke-width='1.2'/%3E%3Ccircle cx='16' cy='16' r='5.2' fill='none' stroke='%23fafafa' stroke-opacity='0.45' stroke-width='1.2'/%3E%3Cpath d='M16 16 L23.5 9.5' stroke='%23fafafa' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='23.5' cy='9.5' r='1.7' fill='%23fafafa'/%3E%3Ccircle cx='16' cy='16' r='1.8' fill='%23fafafa'/%3E%3C/svg%3E">
@@ -15,35 +15,34 @@
     tailwind.config = { theme: { extend: { fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"] } } } };
   </script>
   <style>
-    html, body { overflow-x: hidden; max-width: 100%; }
-    html, body, button, a, input, select { touch-action: manipulation; }
+    html, body { overflow-x: clip; max-width: 100%; }
+    html, body, button, a, input, select, textarea { touch-action: manipulation; }
     body { font-family: "Inter", ui-sans-serif, system-ui, "Segoe UI", sans-serif; background: #09090b; color: #e4e4e7; -webkit-font-smoothing: antialiased; }
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     input[type="number"] { -moz-appearance: textfield; }
     .card { background: #111113; border: 1px solid rgba(255,255,255,.10); border-radius: 12px; }
     .field { background: #09090b; border: 1px solid rgba(255,255,255,.10); border-radius: 8px; padding: 8px 12px; font-size: 16px; color: #fafafa; outline: none; transition: border-color .15s; }
-    @media (min-width: 768px) { .field { font-size: 14px; } }
+    @media (min-width: 1024px) { .field { font-size: 14px; } }
     .field:focus { border-color: rgba(255,255,255,.35); }
     .field::placeholder { color: #52525b; }
     .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.10); color: #d4d4d8; background: transparent; transition: background .15s, color .15s; white-space: nowrap; }
     .btn:hover { background: rgba(255,255,255,.06); color: #fafafa; }
     .btn:disabled { opacity: .5; cursor: wait; }
     .btn-danger:hover { background: rgba(244,63,94,.12); color: #fda4af; border-color: rgba(244,63,94,.3); }
-    .cta { display: inline-flex; align-items: center; gap: 8px; background: #fafafa; color: #09090b; font-weight: 600; font-size: 14px; padding: 9px 18px; border-radius: 8px; transition: background .15s; white-space: nowrap; }
+    .cta { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; background: #fafafa; color: #09090b; font-weight: 600; font-size: 14px; padding: 9px 18px; border-radius: 8px; transition: background .15s; white-space: nowrap; }
     .cta:hover { background: #e4e4e7; }
     .cta:disabled { background: #27272a; color: #71717a; cursor: not-allowed; }
-    .chip { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.10); color: #a1a1aa; transition: all .15s; }
+    .chip { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; font-size: 12px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.10); color: #a1a1aa; transition: all .15s; }
     .chip:hover { background: rgba(255,255,255,.06); color: #fafafa; }
-    .preset { font-size: 12px; font-weight: 500; padding: 5px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,.10); color: #a1a1aa; background: #111113; transition: all .15s; }
+    .preset { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; font-size: 12px; font-weight: 500; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,.10); color: #a1a1aa; background: #111113; transition: all .15s; }
     .preset:hover { color: #fafafa; border-color: rgba(255,255,255,.25); }
     .preset.active { background: #fafafa; color: #09090b; border-color: #fafafa; }
-    .stepper { display: inline-flex; align-items: center; background: #111113; border: 1px solid rgba(255,255,255,.10); border-radius: 8px; overflow: hidden; height: 40px; }
-    @media (min-width: 768px) { .stepper { height: 38px; } }
-    .stepper button { width: 34px; height: 100%; display: flex; align-items: center; justify-content: center; color: #a1a1aa; transition: background .15s, color .15s; flex-shrink: 0; }
+    .stepper { display: inline-flex; align-items: center; background: #111113; border: 1px solid rgba(255,255,255,.10); border-radius: 8px; overflow: hidden; min-height: 40px; height: 40px; }
+    .stepper button { min-width: 40px; width: 40px; min-height: 40px; height: 100%; display: flex; align-items: center; justify-content: center; color: #a1a1aa; transition: background .15s, color .15s; flex-shrink: 0; }
     .stepper button:hover { background: rgba(255,255,255,.06); color: #fafafa; }
     .stepper input { flex: 1; min-width: 0; width: 46px; text-align: center; background: transparent; color: #fafafa; font-size: 16px; outline: none; border-left: 1px solid rgba(255,255,255,.08); border-right: 1px solid rgba(255,255,255,.08); height: 100%; }
-    @media (min-width: 768px) { .stepper input { flex: 0 0 auto; font-size: 14px; } }
+    @media (min-width: 1024px) { .stepper input { flex: 0 0 auto; font-size: 14px; } }
     .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.10); color: #d4d4d8; white-space: nowrap; }
     .dot { width: 6px; height: 6px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
     .tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; font-size: 13px; color: #a1a1aa; white-space: nowrap; }
@@ -54,15 +53,16 @@
     input:checked + .switch { background: #fafafa; }
     input:checked + .switch::after { transform: translateX(16px); background: #09090b; }
     .clamp-6 { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-    select.field { padding-right: 28px; height: 36px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 8px; } ::-webkit-scrollbar-track { background: #09090b; }
   </style>
 </head>
 <body class="min-h-screen">
-  <div class="flex flex-col md:flex-row min-h-screen overflow-x-hidden">
+  <div class="min-h-screen flex flex-col lg:flex-row lg:h-screen lg:overflow-hidden">
     <!-- Mobile Sticky Header -->
-    <header class="md:hidden sticky top-0 z-30 bg-[#09090b]/95 backdrop-blur border-b border-white/10" style="padding-top: env(safe-area-inset-top);">
-      <div class="flex items-center justify-between gap-2 px-3.5 h-12">
+    <header class="lg:hidden sticky top-0 z-40 bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-800/80 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
+      <div class="flex items-center justify-between gap-2 px-4 pb-2.5">
         <div class="flex items-center gap-2 text-sm font-semibold text-zinc-50 min-w-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-5 h-5 shrink-0" aria-hidden="true">
             <rect x="1" y="1" width="30" height="30" rx="8" fill="#09090b" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.2"/>
@@ -74,62 +74,66 @@
           </svg>
           <span class="truncate">Threads Hunter</span>
         </div>
-        <div class="inline-flex items-center rounded-lg border border-white/10 p-0.5 shrink-0" style="background:#111113">
-          <button type="button" data-nav="threads" class="mob-nav px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">Threads</button>
-          <button type="button" data-nav="tiktok" class="mob-nav px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">TikTok</button>
-          <button type="button" data-nav="qa" class="mob-nav px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">QA</button>
-          <button type="button" data-nav="docs" class="mob-nav px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition">Docs AI</button>
-        </div>
+      </div>
+      <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap no-scrollbar px-4 pb-2.5">
+        <button type="button" data-nav="threads" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">Threads</button>
+        <button type="button" data-nav="tiktok" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">TikTok</button>
+        <button type="button" data-nav="video" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">Video</button>
+        <button type="button" data-nav="qa" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">QA</button>
+        <button type="button" data-nav="docs" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">Docs AI</button>
       </div>
     </header>
-    <aside class="w-64 shrink-0 border-r border-white/10 p-4 hidden md:flex md:flex-col" style="background:#0b0b0d">
-      <div class="flex items-center gap-2.5 text-base font-semibold text-zinc-50 mb-0.5">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-6 h-6 shrink-0" aria-hidden="true">
-          <rect x="1" y="1" width="30" height="30" rx="8" fill="#09090b" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.2"/>
-          <circle cx="16" cy="16" r="9.5" fill="none" stroke="#fafafa" stroke-opacity="0.22" stroke-width="1.2"/>
-          <circle cx="16" cy="16" r="5.2" fill="none" stroke="#fafafa" stroke-opacity="0.45" stroke-width="1.2"/>
-          <path d="M16 16 L23.5 9.5" stroke="#fafafa" stroke-width="1.6" stroke-linecap="round"/>
-          <circle cx="23.5" cy="9.5" r="1.7" fill="#fafafa"/>
-          <circle cx="16" cy="16" r="1.8" fill="#fafafa"/>
-        </svg>
-        <span>Threads Hunter</span>
-      </div>
-      <div class="text-xs text-zinc-500 mb-6 pl-8">AI Command Center</div>
-
-      <div class="text-[11px] uppercase tracking-wider text-zinc-600 mb-2 px-1">Nền tảng</div>
-      <nav class="space-y-1 mb-5">
-        <button type="button" data-nav="threads" class="side-nav w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition">
-          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="at-sign" class="w-4 h-4 text-zinc-300 shrink-0"></i><span class="text-left truncate">Threads</span></span>
-          <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
-        </button>
-        <button type="button" data-nav="tiktok" class="side-nav w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition">
-          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="music-2" class="w-4 h-4 text-zinc-300 shrink-0"></i><span class="text-left truncate">TikTok</span></span>
-          <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
-        </button>
-        <div class="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-zinc-400 opacity-50 cursor-not-allowed">
-          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="clapperboard" class="w-4 h-4 shrink-0"></i><span class="text-left truncate">Video Studio</span></span>
-          <span class="badge text-zinc-500 shrink-0">Sắp ra mắt</span>
+    <aside class="hidden lg:w-64 lg:shrink-0 lg:flex lg:flex-col lg:justify-between border-r border-white/10 px-3 py-4" style="background:#0b0b0d">
+      <div>
+        <div class="flex items-center gap-2.5 text-base font-semibold text-zinc-50 mb-0.5 px-1">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-6 h-6 shrink-0" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="30" rx="8" fill="#09090b" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.2"/>
+            <circle cx="16" cy="16" r="9.5" fill="none" stroke="#fafafa" stroke-opacity="0.22" stroke-width="1.2"/>
+            <circle cx="16" cy="16" r="5.2" fill="none" stroke="#fafafa" stroke-opacity="0.45" stroke-width="1.2"/>
+            <path d="M16 16 L23.5 9.5" stroke="#fafafa" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="23.5" cy="9.5" r="1.7" fill="#fafafa"/>
+            <circle cx="16" cy="16" r="1.8" fill="#fafafa"/>
+          </svg>
+          <span>Threads Hunter</span>
         </div>
-      </nav>
+        <div class="text-xs text-zinc-500 mb-6 pl-9">AI Command Center</div>
 
-      <div class="text-[11px] uppercase tracking-wider text-zinc-600 mb-2 px-1">AI Agents</div>
-      <nav class="space-y-1">
-        <button type="button" data-nav="qa" class="side-nav w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition">
-          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-zinc-300 shrink-0"></i><span class="text-left truncate">QA Auditor</span></span>
-          <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
-        </button>
-        <button type="button" data-nav="docs" class="side-nav w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition">
-          <span class="min-w-0 inline-flex items-center gap-2"><i data-lucide="file-spreadsheet" class="w-4 h-4 text-zinc-300 shrink-0"></i><span class="text-left truncate">Docs AI</span></span>
-          <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
-        </button>
-      </nav>
+        <div class="text-[11px] uppercase tracking-wider text-zinc-600 mb-2 px-2">Nền tảng</div>
+        <nav class="space-y-1 mb-5">
+          <button type="button" data-nav="threads" class="side-nav w-full flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition">
+            <span class="inline-flex items-center gap-2 whitespace-nowrap"><i data-lucide="at-sign" class="w-4 h-4 text-zinc-300 shrink-0"></i><span>Threads</span></span>
+            <span class="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+          </button>
+          <button type="button" data-nav="tiktok" class="side-nav w-full flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition">
+            <span class="inline-flex items-center gap-2 whitespace-nowrap"><i data-lucide="music-2" class="w-4 h-4 text-zinc-300 shrink-0"></i><span>TikTok</span></span>
+            <span class="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+          </button>
+          <button type="button" data-nav="video" class="side-nav w-full flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition">
+            <span class="inline-flex items-center gap-2 whitespace-nowrap"><i data-lucide="clapperboard" class="w-4 h-4 text-zinc-300 shrink-0"></i><span>Video Studio</span></span>
+            <span class="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+          </button>
+        </nav>
 
-      <div class="mt-auto pt-4 border-t border-white/10 px-1 text-xs text-zinc-500">
+        <div class="text-[11px] uppercase tracking-wider text-zinc-600 mb-2 px-2">AI Agents</div>
+        <nav class="space-y-1">
+          <button type="button" data-nav="qa" class="side-nav w-full flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition">
+            <span class="inline-flex items-center gap-2 whitespace-nowrap"><i data-lucide="shield-check" class="w-4 h-4 text-zinc-300 shrink-0"></i><span>QA Auditor</span></span>
+            <span class="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+          </button>
+          <button type="button" data-nav="docs" class="side-nav w-full flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium transition">
+            <span class="inline-flex items-center gap-2 whitespace-nowrap"><i data-lucide="file-spreadsheet" class="w-4 h-4 text-zinc-300 shrink-0"></i><span>Docs AI</span></span>
+            <span class="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="pt-4 border-t border-white/10 px-2 text-xs text-zinc-500">
         Built by <a href="https://dnh2506-del.github.io" target="_blank" rel="noopener noreferrer" class="text-zinc-500 hover:text-zinc-300 transition underline underline-offset-4 decoration-white/15">Han Dang</a>
       </div>
     </aside>
 
-    <main class="flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full min-w-0">
+    <main class="flex-1 min-w-0 w-full lg:h-screen lg:overflow-y-auto pb-[calc(env(safe-area-inset-bottom,0px)+4rem)] lg:pb-16">
+      <div class="max-w-6xl mx-auto w-full px-4 pt-4 lg:px-8 lg:pt-8">
       <div id="view-threads">
       <header class="mb-6">
         <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Bảng điều khiển Threads</h1>
@@ -160,14 +164,14 @@
           <span class="text-xs text-zinc-400">Từ khóa săn chủ động (để trống = lướt bảng tin)</span>
           <div class="relative mt-1.5">
             <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input id="in-keyword" type="text" maxlength="200" placeholder="Ví dụ: có web nào tách nền ảnh" class="field pl-9 block w-full text-base md:text-sm">
+            <input id="in-keyword" type="text" maxlength="200" placeholder="Ví dụ: có web nào tách nền ảnh" class="field pl-9 block w-full min-h-[40px] text-base lg:text-sm">
           </div>
           <div class="flex flex-wrap gap-2 mt-2.5" id="chips">
-            <button type="button" class="chip" data-kw="có web nào">có web nào</button>
-            <button type="button" class="chip" data-kw="tool nào">tool nào</button>
-            <button type="button" class="chip" data-kw="làm sao để">làm sao để</button>
-            <button type="button" class="chip" data-kw="tự động hóa">tự động hóa</button>
-            <button type="button" class="chip" data-kw="marketing">marketing</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="có web nào">có web nào</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="tool nào">tool nào</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="làm sao để">làm sao để</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="tự động hóa">tự động hóa</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="marketing">marketing</button>
           </div>
         </label>
 
@@ -176,70 +180,75 @@
             <div>
               <span class="text-xs text-zinc-400 block mb-1.5">Số lần cuộn</span>
               <div class="stepper w-full md:w-auto">
-                <button type="button" id="scroll-dec" aria-label="Giảm"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
-                <input id="in-scrolls" type="number" min="1" max="200" value="10" class="tabular-nums text-base md:text-sm">
-                <button type="button" id="scroll-inc" aria-label="Tăng"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
+                <button type="button" id="scroll-dec" aria-label="Giảm" class="min-h-[40px]"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
+                <input id="in-scrolls" type="number" min="1" max="200" value="10" class="tabular-nums text-base lg:text-sm">
+                <button type="button" id="scroll-inc" aria-label="Tăng" class="min-h-[40px]"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
               </div>
             </div>
 
             <div>
               <span class="text-xs text-zinc-400 block mb-1.5">Ngưỡng tim (Viral)</span>
-              <input id="in-likes" type="number" min="0" value="100" class="field w-full md:w-24 h-10 md:h-[38px] tabular-nums text-center text-base md:text-sm">
+              <input id="in-likes" type="number" min="0" value="100" class="field w-full md:w-24 min-h-[40px] h-10 tabular-nums text-center text-base lg:text-sm">
             </div>
 
             <div class="col-span-2 grid grid-cols-5 gap-1.5 md:flex md:items-center md:gap-1" id="like-presets">
-              <button type="button" class="preset tabular-nums text-center" data-val="50">50</button>
-              <button type="button" class="preset tabular-nums text-center" data-val="100">100</button>
-              <button type="button" class="preset tabular-nums text-center" data-val="500">500</button>
-              <button type="button" class="preset tabular-nums text-center" data-val="1000">1K</button>
-              <button type="button" class="preset tabular-nums text-center" data-val="5000">5K</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="50">50</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="100">100</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="500">500</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="1000">1K</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="5000">5K</button>
             </div>
           </div>
 
-          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-1 md:pb-2">
+          <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
             <input id="in-auto" type="checkbox" class="sr-only"><span class="switch"></span>
             <span class="text-sm text-zinc-300">Tự gửi Telegram</span>
           </label>
-          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-1 md:pb-2">
+          <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
             <input id="in-show" type="checkbox" class="sr-only" checked><span class="switch"></span>
-            <span class="text-sm text-zinc-300">Hiện cửa sổ trình duyệt</span>
+            <span class="text-sm text-zinc-300">Hiện trình duyệt (PC)</span>
           </label>
+        </div>
 
-          <button id="btn-hunt" class="cta w-full justify-center md:w-auto md:ml-auto">
+        <div id="progress-box" class="mt-4 hidden">
+          <div class="flex items-center justify-between text-xs text-zinc-400 mb-1.5"><span id="progress-text" class="min-w-0 break-words"></span><span id="progress-pct" class="tabular-nums shrink-0 ml-2"></span></div>
+          <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div id="progress-bar" class="h-full bg-zinc-50 transition-all" style="width:0%"></div></div>
+        </div>
+
+        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 mt-4 border-t border-white/10">
+          <div id="status-line" class="text-xs text-zinc-500 break-words">Sẵn sàng</div>
+          <button type="button" id="btn-hunt" class="cta w-full justify-center sm:w-auto min-h-[40px]">
             <i data-lucide="play" class="w-4 h-4"></i>
             <span>Bắt đầu săn ngay</span>
           </button>
         </div>
-
-        <div id="progress-box" class="mt-4 hidden">
-          <div class="flex items-center justify-between text-xs text-zinc-400 mb-1.5"><span id="progress-text"></span><span id="progress-pct" class="tabular-nums"></span></div>
-          <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div id="progress-bar" class="h-full bg-zinc-50 transition-all" style="width:0%"></div></div>
-        </div>
-        <div id="status-line" class="mt-3 text-xs text-zinc-500"></div>
       </section>
 
       <section>
-        <div class="flex flex-wrap items-center gap-3 mb-4">
-          <div class="inline-flex rounded-lg border border-white/10 p-1" style="background:#111113">
-            <button data-kind="all" class="tab">Tất cả</button>
-            <button data-kind="viral" class="tab"><i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>Bài Viral</button>
-            <button data-kind="pain" class="tab"><i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-300"></i>Nỗi đau / Nhu cầu</button>
+        <div class="flex flex-col md:flex-row md:items-center gap-2.5 mb-4">
+          <div class="w-full grid grid-cols-3 sm:inline-flex sm:w-auto rounded-lg border border-white/10 p-1 shrink-0" style="background:#111113">
+            <button type="button" data-kind="all" class="tab justify-center min-h-[36px] lg:min-h-[32px]">Tất cả</button>
+            <button type="button" data-kind="viral" class="tab justify-center min-h-[36px] lg:min-h-[32px]"><i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>Viral</button>
+            <button type="button" data-kind="pain" class="tab justify-center min-h-[36px] lg:min-h-[32px]"><i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-300"></i>Nỗi đau</button>
           </div>
-          <div class="relative w-full md:flex-1 md:min-w-[200px]">
+          <div class="relative w-full md:flex-1 md:min-w-[180px]">
             <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input id="in-search" type="search" placeholder="Tìm nội dung, @tác giả, từ khóa..." class="field pl-8 w-full h-10 md:h-9 text-base md:text-sm">
+            <input id="in-search" type="search" placeholder="Tìm nội dung, @tác giả..." class="field pl-8 w-full min-h-[40px] lg:h-9 text-base lg:text-sm">
           </div>
-          <div class="flex items-center gap-2 w-full md:w-auto">
-            <select id="in-sort" class="field flex-1 min-w-0 h-10 md:h-9 text-base md:text-sm">
-              <option value="latest">Mới nhất</option>
-              <option value="likes">Nhiều tim nhất</option>
-            </select>
-            <button type="button" id="btn-export" class="btn h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="download" class="w-3.5 h-3.5"></i>Xuất CSV</button>
-            <button id="btn-clear" class="btn btn-danger h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
+          <div class="flex items-center gap-2 w-full md:w-auto shrink-0">
+            <div class="relative flex-1 min-w-0 md:w-36 md:flex-initial">
+              <select id="in-sort" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
+                <option value="latest">Mới nhất</option>
+                <option value="likes">Nhiều tim nhất</option>
+              </select>
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <button type="button" id="btn-export" class="btn min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="download" class="w-3.5 h-3.5"></i>Xuất CSV</button>
+            <button type="button" id="btn-clear" class="btn btn-danger min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
           </div>
         </div>
         <div id="list" class="space-y-3"></div>
-        <div id="empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có bài nào. Hãy bấm “Bắt đầu săn ngay”.</div>
+        <div id="empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có bài viết nào. Hãy bấm “Bắt đầu săn ngay”.</div>
       </section>
       </div>
 
@@ -274,14 +283,14 @@
           <span class="text-xs text-zinc-400">Từ khóa săn chủ động (để trống = quét video đang xu hướng)</span>
           <div class="relative mt-1.5">
             <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input id="tt-keyword" type="text" maxlength="200" placeholder="Ví dụ: có app nào chỉnh video" class="field pl-9 block w-full text-base md:text-sm">
+            <input id="tt-keyword" type="text" maxlength="200" placeholder="Ví dụ: có app nào chỉnh video" class="field pl-9 block w-full min-h-[40px] text-base lg:text-sm">
           </div>
           <div class="flex flex-wrap gap-2 mt-2.5" id="tt-chips">
-            <button type="button" class="chip" data-kw="app nào">app nào</button>
-            <button type="button" class="chip" data-kw="cách làm">cách làm</button>
-            <button type="button" class="chip" data-kw="kiếm tiền online">kiếm tiền online</button>
-            <button type="button" class="chip" data-kw="marketing">marketing</button>
-            <button type="button" class="chip" data-kw="AI tools">AI tools</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="app nào">app nào</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="cách làm">cách làm</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="kiếm tiền online">kiếm tiền online</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="marketing">marketing</button>
+            <button type="button" class="chip min-h-[40px]" data-kw="AI tools">AI tools</button>
           </div>
         </label>
 
@@ -290,70 +299,139 @@
             <div>
               <span class="text-xs text-zinc-400 block mb-1.5">Số lần cuộn</span>
               <div class="stepper w-full md:w-auto">
-                <button type="button" id="tt-scroll-dec" aria-label="Giảm"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
-                <input id="tt-scrolls" type="number" min="1" max="100" value="3" class="tabular-nums text-base md:text-sm">
-                <button type="button" id="tt-scroll-inc" aria-label="Tăng"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
+                <button type="button" id="tt-scroll-dec" aria-label="Giảm" class="min-h-[40px]"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
+                <input id="tt-scrolls" type="number" min="1" max="100" value="3" class="tabular-nums text-base lg:text-sm">
+                <button type="button" id="tt-scroll-inc" aria-label="Tăng" class="min-h-[40px]"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
               </div>
             </div>
 
             <div>
               <span class="text-xs text-zinc-400 block mb-1.5">Ngưỡng tim (Viral)</span>
-              <input id="tt-likes" type="number" min="0" value="1000" class="field w-full md:w-24 h-10 md:h-[38px] tabular-nums text-center text-base md:text-sm">
+              <input id="tt-likes" type="number" min="0" value="1000" class="field w-full md:w-24 min-h-[40px] h-10 tabular-nums text-center text-base lg:text-sm">
             </div>
 
             <div class="col-span-2 grid grid-cols-4 gap-1.5 md:flex md:items-center md:gap-1" id="tt-like-presets">
-              <button type="button" class="preset tabular-nums text-center" data-val="500">500</button>
-              <button type="button" class="preset tabular-nums text-center" data-val="1000">1K</button>
-              <button type="button" class="preset tabular-nums text-center" data-val="5000">5K</button>
-              <button type="button" class="preset tabular-nums text-center" data-val="10000">10K</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="500">500</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="1000">1K</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="5000">5K</button>
+              <button type="button" class="preset min-h-[40px] tabular-nums text-center" data-val="10000">10K</button>
             </div>
           </div>
 
-          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-1 md:pb-2">
+          <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
             <input id="tt-auto" type="checkbox" class="sr-only"><span class="switch"></span>
             <span class="text-sm text-zinc-300">Tự gửi Telegram</span>
           </label>
-          <label class="flex items-center gap-2.5 cursor-pointer select-none pb-1 md:pb-2">
+          <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
             <input id="tt-show" type="checkbox" class="sr-only" checked><span class="switch"></span>
-            <span class="text-sm text-zinc-300">Hiện cửa sổ trình duyệt</span>
+            <span class="text-sm text-zinc-300">Hiện trình duyệt (PC)</span>
           </label>
-
-          <button id="tt-btn-hunt" class="cta w-full justify-center md:w-auto md:ml-auto">
-            <i data-lucide="play" class="w-4 h-4"></i>
-            <span>Bắt đầu săn ngay</span>
-          </button>
         </div>
 
         <div id="tt-progress-box" class="mt-4 hidden">
           <div class="flex items-center justify-between text-xs text-zinc-400 mb-1.5"><span id="tt-progress-text" class="min-w-0 break-words"></span><span id="tt-progress-pct" class="tabular-nums shrink-0 ml-2"></span></div>
           <div class="h-1.5 rounded-full bg-white/10 overflow-hidden"><div id="tt-progress-bar" class="h-full bg-zinc-50 transition-all" style="width:0%"></div></div>
         </div>
-        <div id="tt-status-line" class="mt-3 text-xs text-zinc-500 break-words"></div>
+
+        <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 mt-4 border-t border-white/10">
+          <div id="tt-status-line" class="text-xs text-zinc-500 break-words">Sẵn sàng</div>
+          <button type="button" id="tt-btn-hunt" class="cta w-full justify-center sm:w-auto min-h-[40px]">
+            <i data-lucide="play" class="w-4 h-4"></i>
+            <span>Bắt đầu săn ngay</span>
+          </button>
+        </div>
       </section>
 
       <section>
-        <div class="flex flex-wrap items-center gap-3 mb-4">
-          <div class="inline-flex rounded-lg border border-white/10 p-1" style="background:#111113">
-            <button data-kind="all" class="tab tt-tab">Tất cả</button>
-            <button data-kind="viral" class="tab tt-tab"><i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>Viral</button>
-            <button data-kind="pain" class="tab tt-tab"><i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-300"></i>Nỗi đau</button>
+        <div class="flex flex-col md:flex-row md:items-center gap-2.5 mb-4">
+          <div class="w-full grid grid-cols-3 sm:inline-flex sm:w-auto rounded-lg border border-white/10 p-1 shrink-0" style="background:#111113">
+            <button type="button" data-kind="all" class="tab tt-tab justify-center min-h-[36px] lg:min-h-[32px]">Tất cả</button>
+            <button type="button" data-kind="viral" class="tab tt-tab justify-center min-h-[36px] lg:min-h-[32px]"><i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>Viral</button>
+            <button type="button" data-kind="pain" class="tab tt-tab justify-center min-h-[36px] lg:min-h-[32px]"><i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-300"></i>Nỗi đau</button>
           </div>
-          <div class="relative w-full md:flex-1 md:min-w-[200px]">
+          <div class="relative w-full md:flex-1 md:min-w-[180px]">
             <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input id="tt-search" type="search" placeholder="Tìm caption, @tác giả..." class="field pl-8 w-full h-10 md:h-9 text-base md:text-sm">
+            <input id="tt-search" type="search" placeholder="Tìm nội dung, @tác giả..." class="field pl-8 w-full min-h-[40px] lg:h-9 text-base lg:text-sm">
           </div>
-          <div class="flex items-center gap-2 w-full md:w-auto">
-            <select id="tt-sort" class="field flex-1 min-w-0 h-10 md:h-9 text-base md:text-sm">
-              <option value="newest">Mới nhất</option>
-              <option value="likes">Nhiều tim nhất</option>
-            </select>
-            <button type="button" id="tt-btn-export" class="btn h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="download" class="w-3.5 h-3.5"></i>Xuất CSV</button>
-            <button id="tt-btn-clear" class="btn btn-danger h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
+          <div class="flex items-center gap-2 w-full md:w-auto shrink-0">
+            <div class="relative flex-1 min-w-0 md:w-36 md:flex-initial">
+              <select id="tt-sort" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
+                <option value="newest">Mới nhất</option>
+                <option value="likes">Nhiều tim nhất</option>
+              </select>
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <button type="button" id="tt-btn-export" class="btn min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="download" class="w-3.5 h-3.5"></i>Xuất CSV</button>
+            <button type="button" id="tt-btn-clear" class="btn btn-danger min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
           </div>
         </div>
         <div id="tt-list" class="space-y-3"></div>
         <div id="tt-empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có video nào. Hãy bấm “Bắt đầu săn ngay”.</div>
       </section>
+      </div>
+
+      <!-- Tab: Video Studio -->
+      <div id="view-video" class="hidden">
+        <header class="mb-6">
+          <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Video Studio</h1>
+          <p class="text-sm text-zinc-500 mt-1">Biến nội dung thành video dọc 9:16 có giọng đọc tiếng Việt và slide tiêu đề chỉ trong vài giây.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-6">
+          <section class="card p-5 lg:col-span-7 min-w-0 flex flex-col">
+            <label class="block mb-4 flex-1 flex flex-col">
+              <span class="text-xs text-zinc-400">Nội dung / ý tưởng (dán bài Threads, TikTok hoặc tự viết)</span>
+              <textarea id="vs-content" rows="8" maxlength="6000" placeholder="Ví dụ: 3 mẹo dùng AI tự động hóa công việc văn phòng..." class="field mt-1.5 block w-full flex-1 text-base lg:text-sm break-words resize-none"></textarea>
+            </label>
+
+            <div class="flex flex-wrap items-end gap-x-5 gap-y-4">
+              <div class="w-full sm:w-auto">
+                <span class="text-xs text-zinc-400 block mb-1.5">Giọng đọc</span>
+                <div class="relative w-full sm:w-48">
+                  <select id="vs-voice" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
+                    <option value="female">Nữ — Hoài My</option>
+                    <option value="male">Nam — Nam Minh</option>
+                  </select>
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+              </div>
+              <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
+                <input id="vs-ai" type="checkbox" class="sr-only" checked><span class="switch"></span>
+                <span class="text-sm text-zinc-300">AI viết kịch bản</span>
+              </label>
+            </div>
+
+            <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 mt-4 border-t border-white/10">
+              <div id="vs-status" class="text-xs text-zinc-500 break-words">Sẵn sàng</div>
+              <button type="button" id="vs-btn-make" class="cta w-full justify-center sm:w-auto min-h-[40px]">
+                <i data-lucide="clapperboard" class="w-4 h-4"></i>
+                <span>Tạo video</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="card p-5 lg:col-span-5 min-w-0 flex flex-col">
+            <div class="text-xs font-medium text-zinc-400 mb-3 flex items-center gap-1.5"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i>Xem trước</div>
+            <div id="vs-preview-empty" class="w-full max-w-[215px] lg:max-w-[240px] aspect-[9/16] mx-auto px-4 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-white/10 text-xs text-zinc-500">Chưa có video. Hãy nhập nội dung và bấm “Tạo video”.</div>
+            <div id="vs-preview-box" class="hidden">
+              <video id="vs-video" controls playsinline preload="metadata" class="w-full max-w-[215px] lg:max-w-[240px] aspect-[9/16] mx-auto rounded-lg border border-white/10 bg-black object-contain block"></video>
+              <div id="vs-meta" class="mt-3 text-[11px] text-zinc-500 text-center break-words"></div>
+              <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
+                <button type="button" id="vs-btn-download" class="btn min-h-[40px] lg:min-h-0 px-3 py-2 text-xs"><i data-lucide="download" class="w-3.5 h-3.5"></i>Tải video</button>
+                <button type="button" id="vs-btn-share" class="btn min-h-[40px] lg:min-h-0 px-3 py-2 text-xs hidden"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>Chia sẻ</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section>
+          <div class="flex items-center justify-between gap-3 mb-3">
+            <h2 class="text-sm font-medium text-zinc-300 flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-zinc-500"></i>Lịch sử video</h2>
+            <button type="button" id="vs-btn-clear" class="btn btn-danger min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
+          </div>
+          <div id="vs-list" class="space-y-3"></div>
+          <div id="vs-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có video nào trong lịch sử. Hãy nhập nội dung và bấm “Tạo video”.</div>
+        </section>
       </div>
 
       <!-- Tab: QA Web Auditor -->
@@ -384,19 +462,22 @@
 
         <section class="card p-5 mb-6">
           <label class="block text-xs text-zinc-400 mb-1.5" for="qa-url">URL trang web cần kiểm thử</label>
-          <div class="flex flex-col md:flex-row gap-3">
-            <div class="relative flex-1 min-w-0">
-              <i data-lucide="globe" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-              <input id="qa-url" type="url" placeholder="https://goln.pages.dev" class="field pl-9 w-full h-10 text-base md:text-sm">
+          <div class="relative w-full">
+            <i data-lucide="globe" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="qa-url" type="url" placeholder="https://goln.pages.dev" class="field pl-9 w-full min-h-[40px] h-10 text-base lg:text-sm">
+          </div>
+          <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 mt-4 border-t border-white/10">
+            <div class="min-w-0">
+              <div id="qa-status-line" class="text-xs text-zinc-500 break-words">Sẵn sàng</div>
+              <div id="qa-loading" class="hidden flex items-center gap-2 text-xs text-zinc-400">
+                <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-zinc-200 shrink-0"></i>
+                <span class="break-words">Đang chạy Chromium sạch trên Desktop (1440×900) và Mobile (390×844), chụp ảnh màn hình...</span>
+              </div>
             </div>
-            <button type="button" id="btn-audit" class="cta w-full justify-center md:w-auto h-10">
+            <button type="button" id="btn-audit" class="cta w-full justify-center sm:w-auto min-h-[40px] shrink-0">
               <i data-lucide="shield-check" class="w-4 h-4"></i>
               <span>Bắt đầu kiểm thử</span>
             </button>
-          </div>
-          <div id="qa-loading" class="hidden mt-4 flex items-center gap-2.5 text-xs text-zinc-400">
-            <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-zinc-200 shrink-0"></i>
-            <span>Đang chạy Chromium sạch trên Desktop (1440×900) và Mobile (390×844), chụp ảnh màn hình...</span>
           </div>
         </section>
 
@@ -407,17 +488,17 @@
         <section>
           <div class="flex items-center justify-between gap-3 mb-3">
             <h2 class="text-sm font-medium text-zinc-300 flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-zinc-500"></i>Lịch sử kiểm thử</h2>
-            <button type="button" id="qa-btn-clear" class="btn btn-danger h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm hidden"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
+            <button type="button" id="qa-btn-clear" class="btn btn-danger min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
           </div>
           <div id="qa-history" class="space-y-2.5"></div>
-          <div id="qa-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có lượt kiểm thử nào. Nhập URL và bấm “Bắt đầu kiểm thử”.</div>
+          <div id="qa-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có lượt kiểm thử nào. Hãy nhập URL và bấm “Bắt đầu kiểm thử”.</div>
         </section>
       </div>
 
-      <!-- Tab: Document AI -->
+      <!-- Tab: Docs AI -->
       <div id="view-docs" class="hidden">
         <header class="mb-6">
-          <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Document AI</h1>
+          <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Docs AI</h1>
           <p class="text-sm text-zinc-500 mt-1">Trích xuất dữ liệu từ PDF, Hóa đơn, CV và Ảnh tài liệu ra bảng chuẩn &amp; xuất file Excel (.xlsx).</p>
         </header>
 
@@ -443,43 +524,47 @@
         <section class="card p-5 mb-6">
           <div class="mb-4">
             <span class="text-xs text-zinc-400 block mb-2">Chế độ trích xuất</span>
-            <div class="flex flex-wrap gap-2" id="doc-modes">
-              <button type="button" class="preset" data-doc-mode="invoice">Hóa đơn / Biên lai</button>
-              <button type="button" class="preset" data-doc-mode="cv">CV / Hồ sơ</button>
-              <button type="button" class="preset" data-doc-mode="general">Tài liệu chung</button>
+            <div class="grid grid-cols-3 sm:inline-flex gap-1.5 w-full sm:w-auto" id="doc-modes">
+              <button type="button" class="preset min-h-[40px] whitespace-nowrap text-xs sm:text-sm text-center px-2 sm:px-3" data-doc-mode="invoice">Hóa đơn</button>
+              <button type="button" class="preset min-h-[40px] whitespace-nowrap text-xs sm:text-sm text-center px-2 sm:px-3" data-doc-mode="cv">CV / Hồ sơ</button>
+              <button type="button" class="preset min-h-[40px] whitespace-nowrap text-xs sm:text-sm text-center px-2 sm:px-3" data-doc-mode="general">Tài liệu</button>
             </div>
             <div id="doc-custom-wrap" class="hidden mt-3">
               <label for="doc-custom-fields" class="text-xs text-zinc-400 block mb-1.5">Các cột muốn lấy (tùy chọn)</label>
-              <input id="doc-custom-fields" type="text" maxlength="300" placeholder="VD: Tên món, Phân loại, Giá bán (bỏ trống để AI tự nhận diện)" class="field w-full h-10 md:h-9 text-base md:text-sm">
+              <input id="doc-custom-fields" type="text" maxlength="300" placeholder="VD: Tên món, Phân loại, Giá bán (bỏ trống để AI tự nhận diện)" class="field w-full min-h-[40px] lg:h-9 text-base lg:text-sm">
             </div>
           </div>
 
           <div id="doc-dropzone" class="rounded-xl border border-dashed border-white/15 bg-[#09090b] hover:border-white/30 transition p-6 text-center cursor-pointer mb-4">
-            <input id="doc-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" multiple class="hidden">
+            <input id="doc-file" type="file" accept=".pdf,image/*" multiple class="hidden">
             <div class="inline-flex p-2.5 rounded-lg bg-white/5 border border-white/10 text-zinc-300 mb-2">
               <i data-lucide="upload-cloud" class="w-5 h-5"></i>
             </div>
-            <div class="text-sm font-medium text-zinc-200">Kéo thả hoặc bấm để chọn nhiều tài liệu</div>
+            <div class="text-sm font-medium text-zinc-200">Chạm để chọn tệp / chụp ảnh hoặc kéo thả vào đây</div>
             <div class="text-xs text-zinc-500 mt-1">Hỗ trợ PDF, PNG, JPG, WEBP • Tối đa 15 MB/file • Xử lý trực tiếp trong RAM</div>
             <div id="doc-file-list" class="hidden mt-3 flex flex-wrap justify-center gap-2 text-left"></div>
           </div>
 
-          <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-            <div id="doc-batch-wrap" class="hidden w-full sm:w-auto">
-              <span class="text-xs text-zinc-400 block mb-1.5">Kiểu xuất nhiều tài liệu</span>
-              <div class="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto" id="doc-batch-modes">
-                <button type="button" class="preset text-center" data-batch-mode="merge">Gộp 1 file Excel</button>
-                <button type="button" class="preset text-center" data-batch-mode="split">Tách từng file</button>
+          <div id="doc-batch-wrap" class="hidden mb-4">
+            <span class="text-xs text-zinc-400 block mb-1.5">Kiểu xuất nhiều tài liệu</span>
+            <div class="grid grid-cols-2 gap-2 w-full sm:inline-flex sm:w-auto" id="doc-batch-modes">
+              <button type="button" class="preset min-h-[40px] text-center" data-batch-mode="merge">Gộp 1 file Excel</button>
+              <button type="button" class="preset min-h-[40px] text-center" data-batch-mode="split">Tách từng file</button>
+            </div>
+          </div>
+
+          <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 pt-2 mt-4 border-t border-white/10">
+            <div class="min-w-0">
+              <div id="doc-status-line" class="text-xs text-zinc-500 break-words">Chưa chọn tệp nào</div>
+              <div id="doc-loading" class="hidden flex items-center gap-2 text-xs text-zinc-400">
+                <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-zinc-200 shrink-0"></i>
+                <span id="doc-loading-text" class="break-words">Đang phân tích tài liệu bằng chuỗi AI dự phòng...</span>
               </div>
             </div>
-            <button type="button" id="btn-extract" class="cta w-full justify-center sm:w-auto sm:ml-auto h-10">
+            <button type="button" id="btn-extract" class="cta w-full justify-center sm:w-auto min-h-[40px] shrink-0">
               <i data-lucide="sparkles" class="w-4 h-4"></i>
               <span>Trích xuất dữ liệu</span>
             </button>
-          </div>
-          <div id="doc-loading" class="hidden flex items-center gap-2 text-xs text-zinc-400 mt-3">
-            <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-zinc-200 shrink-0"></i>
-            <span id="doc-loading-text" class="break-words">Đang phân tích tài liệu bằng chuỗi AI dự phòng...</span>
           </div>
         </section>
 
@@ -488,23 +573,22 @@
 
         <!-- Extraction History -->
         <section>
-          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div class="flex items-center justify-between gap-3 mb-3">
             <h2 class="text-sm font-medium text-zinc-300 flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-zinc-500"></i>Lịch sử trích xuất</h2>
-            <div id="doc-history-actions" class="hidden flex items-center gap-2">
-              <button type="button" id="doc-btn-export-all" class="btn h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="download" class="w-3.5 h-3.5"></i>Xuất tất cả (.xlsx)</button>
-              <button type="button" id="doc-btn-clear" class="btn btn-danger h-10 md:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs md:px-3 md:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
-            </div>
+            <button type="button" id="doc-btn-clear" class="btn btn-danger min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
           </div>
           <div id="doc-history" class="space-y-2.5"></div>
-          <div id="doc-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có tài liệu nào được trích xuất.</div>
+          <div id="doc-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có tài liệu nào. Hãy chọn tệp và bấm “Trích xuất dữ liệu”.</div>
         </section>
       </div>
+      </div>
+      <footer class="lg:hidden text-center text-xs text-zinc-500 pt-8 pb-4">Threads Hunter • Built by Han Dang</footer>
     </main>
   </div>
 
   <!-- Custom Confirm Modal -->
   <div id="modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-    <div class="card w-full max-w-sm p-5 shadow-2xl" role="dialog" aria-modal="true">
+    <div class="card w-full max-w-sm rounded-xl p-5 shadow-2xl" role="dialog" aria-modal="true">
       <div class="flex items-start gap-3">
         <div class="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 shrink-0">
           <i data-lucide="alert-triangle" class="w-4 h-4"></i>
@@ -515,13 +599,13 @@
         </div>
       </div>
       <div class="flex items-center justify-end gap-2 mt-5">
-        <button type="button" id="modal-cancel" class="btn px-3.5 py-2">Hủy</button>
-        <button type="button" id="modal-confirm" class="inline-flex items-center gap-1.5 text-xs font-medium px-3.5 py-2 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white transition">Xóa</button>
+        <button type="button" id="modal-cancel" class="btn min-h-[40px] px-3.5 py-2">Hủy</button>
+        <button type="button" id="modal-confirm" class="inline-flex items-center justify-center gap-1.5 min-h-[40px] text-xs font-medium px-3.5 py-2 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white transition">Xóa</button>
       </div>
     </div>
   </div>
 
-  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:right-6 z-50 whitespace-nowrap hidden rounded-lg border border-white/10 px-4 py-2 text-sm text-zinc-100 shadow-lg" style="background:#18181b"></div>
+  <div id="toast" class="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] lg:bottom-6 left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:right-6 z-50 max-w-[calc(100vw-2rem)] truncate whitespace-nowrap hidden rounded-lg border border-white/10 px-4 py-2 text-sm text-zinc-100 shadow-lg" style="background:#18181b"></div>
 
 <script>
   const $ = (id) => document.getElementById(id);
@@ -651,7 +735,13 @@
   $("modal-confirm").addEventListener("click", async () => {
     const fn = modalAction;
     closeConfirm();
-    if (fn) await fn();
+    if (fn) {
+      try {
+        await fn();
+      } catch (err) {
+        toast("Lỗi: " + (err?.message || "Không thể thực hiện thao tác"));
+      }
+    }
   });
 
   function cardHtml(p) {
@@ -674,6 +764,7 @@
       <div class="flex items-center justify-between gap-1.5 md:justify-start md:gap-2 mt-3">
         ${link}
         <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
+        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="video"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Làm video</button>
         <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${p.sent ? "Gửi lại" : "Gửi Telegram"}</button>
         <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 md:ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
       </div>
@@ -703,6 +794,8 @@
         const text = "/remix " + String(post.content || "").replace(/\s+/g, " ").trim();
         await copyText(text);
         toast("Đã copy lệnh /remix");
+      } else if (act === "video") {
+        openVideoStudioWith(post.content);
       } else if (act === "send") {
         btn.disabled = true;
         btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>Đang gửi...';
@@ -756,11 +849,18 @@
 
   $("btn-clear").addEventListener("click", () => {
     openConfirm({
-      title: "Dọn sạch toàn bộ dữ liệu?",
+      title: "Dọn sạch toàn bộ bài Threads?",
       desc: "Tất cả bài viết đã lưu trong cơ sở dữ liệu sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
       confirmLabel: "Dọn sạch",
       onConfirm: async () => {
         const r = await api("/api/posts", { method: "DELETE" });
+        postsCache = [];
+        $("st-total").textContent = "0";
+        $("st-viral").textContent = "0";
+        $("st-pain").textContent = "0";
+        $("st-sent").textContent = "0";
+        $("list").innerHTML = "";
+        $("empty").classList.remove("hidden");
         toast(`Đã dọn sạch ${r.deleted} bài`);
         await loadPosts();
       },
@@ -800,7 +900,7 @@
       const pct = s.total ? Math.round((s.step / s.total) * 100) : 0;
       $("progress-pct").textContent = pct + "%";
       $("progress-bar").style.width = pct + "%";
-      $("status-line").textContent = s.is_running ? "" : s.progress_text;
+      $("status-line").textContent = s.is_running ? "Đang chạy tiến trình săn..." : (s.progress_text || "Sẵn sàng");
       if (s.is_running || wasRunning) await loadPosts();
       wasRunning = s.is_running;
     } catch (e) { /* bỏ qua lỗi mạng tạm thời */ }
@@ -815,6 +915,7 @@
     activeView = view;
     $("view-threads").classList.toggle("hidden", view !== "threads");
     $("view-tiktok").classList.toggle("hidden", view !== "tiktok");
+    $("view-video").classList.toggle("hidden", view !== "video");
     $("view-qa").classList.toggle("hidden", view !== "qa");
     $("view-docs").classList.toggle("hidden", view !== "docs");
     document.querySelectorAll(".side-nav").forEach(b => {
@@ -832,8 +933,9 @@
       b.classList.toggle("text-zinc-400", !on);
     });
     if (view === "tiktok") { loadTikTok(); pollTikTokStatus(); }
-    if (view === "qa") loadAudits();
-    if (view === "docs") loadDocs();
+    if (view === "video") loadVideos();
+    if (view === "qa" && !qaAuditRunning && !qaVisualReviewRunning) loadAudits();
+    if (view === "docs" && !isExtracting) loadDocs();
     refreshIcons();
   }
 
@@ -970,6 +1072,7 @@
   }
 
   let qaShotMode = "mobile";
+  let qaAuditRunning = false;
   let qaVisualReviewRunning = false;
 
   function switchAuditPreview(mode, audit) {
@@ -1089,9 +1192,11 @@
       if (qaVisualReviewRunning) return;
       const btn = $("qa-visual-review-btn");
       const auditBtn = $("btn-audit");
+      const clearBtn = $("qa-btn-clear");
       qaVisualReviewRunning = true;
       btn.disabled = true;
       if (auditBtn) auditBtn.disabled = true;
+      if (clearBtn) clearBtn.disabled = true;
       btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-indigo-400"></i><span>AI đang soi ảnh...</span>';
       refreshIcons();
       try {
@@ -1110,7 +1215,8 @@
         toast("Lỗi: " + msg);
       } finally {
         qaVisualReviewRunning = false;
-        if (auditBtn) auditBtn.disabled = false;
+        if (auditBtn) auditBtn.disabled = qaAuditRunning;
+        if (clearBtn) clearBtn.disabled = qaAuditRunning;
         const curBtn = $("qa-visual-review-btn");
         if (curBtn) {
           curBtn.disabled = false;
@@ -1125,7 +1231,6 @@
   function renderAuditHistory() {
     const box = $("qa-history");
     $("qa-empty").classList.toggle("hidden", auditsCache.length > 0);
-    $("qa-btn-clear").classList.toggle("hidden", auditsCache.length === 0);
     box.innerHTML = auditsCache.map(a => {
       const tone = scoreTone(a.health_score);
       const selected = a.id === selectedAuditId ? "border-white/30 bg-white/[0.03]" : "";
@@ -1212,6 +1317,7 @@
   });
 
   async function runAudit() {
+    if (qaAuditRunning) return;
     const rawUrl = $("qa-url").value.trim();
     if (!rawUrl) {
       toast("Vui lòng nhập URL cần kiểm thử");
@@ -1219,8 +1325,12 @@
       return;
     }
     const btn = $("btn-audit");
+    const clearBtn = $("qa-btn-clear");
+    qaAuditRunning = true;
     btn.disabled = true;
+    if (clearBtn) clearBtn.disabled = true;
     btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang kiểm thử...</span>';
+    $("qa-status-line").classList.add("hidden");
     $("qa-loading").classList.remove("hidden");
     refreshIcons();
     try {
@@ -1230,14 +1340,19 @@
         65000
       );
       selectedAuditId = res.audit.id;
+      $("qa-status-line").textContent = `Hoàn tất • Điểm ${res.audit.health_score}/100`;
       toast(`Hoàn tất kiểm thử • Điểm ${res.audit.health_score}/100`);
       await loadAudits();
     } catch (err) {
+      $("qa-status-line").textContent = "Lỗi: " + err.message;
       toast("Lỗi: " + err.message);
     } finally {
-      btn.disabled = false;
+      qaAuditRunning = false;
+      btn.disabled = qaVisualReviewRunning;
+      if (clearBtn) clearBtn.disabled = qaVisualReviewRunning;
       btn.innerHTML = '<i data-lucide="shield-check" class="w-4 h-4"></i><span>Bắt đầu kiểm thử</span>';
       $("qa-loading").classList.add("hidden");
+      $("qa-status-line").classList.remove("hidden");
       refreshIcons();
     }
   }
@@ -1247,7 +1362,7 @@
   $("qa-btn-clear").addEventListener("click", () => {
     openConfirm({
       title: "Dọn sạch toàn bộ lịch sử kiểm thử?",
-      desc: "Tất cả kết quả kiểm thử và ảnh chụp Mobile đã lưu sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
+      desc: "Tất cả kết quả kiểm thử và ảnh chụp màn hình đã lưu sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
       confirmLabel: "Dọn sạch",
       onConfirm: async () => {
         const r = await api("/api/audits", { method: "DELETE" });
@@ -1257,6 +1372,7 @@
         $("qa-st-avg").textContent = "0";
         $("qa-st-crit").textContent = "0";
         $("qa-st-warn").textContent = "0";
+        $("qa-status-line").textContent = "Sẵn sàng";
         renderAuditHistory();
         renderActiveAudit(null);
         toast(`Đã dọn sạch ${r.deleted} bản ghi`);
@@ -1320,6 +1436,8 @@
 
   function setExtractingLock(locked) {
     isExtracting = locked;
+    const clearBtn = $("doc-btn-clear");
+    if (clearBtn) clearBtn.disabled = locked;
     ["doc-modes", "doc-custom-wrap", "doc-dropzone", "doc-batch-wrap"].forEach(id => {
       const el = $(id);
       if (!el) return;
@@ -1332,9 +1450,9 @@
   }
 
   const DOC_MODE_LABELS = {
-    invoice: "Hóa đơn / Biên lai",
+    invoice: "Hóa đơn",
     cv: "CV / Hồ sơ",
-    general: "Tài liệu chung",
+    general: "Tài liệu",
   };
 
   function docStatusBadge(status) {
@@ -1373,9 +1491,18 @@
     syncBatchModes();
   });
 
+  function updateDocStatusLine() {
+    const el = $("doc-status-line");
+    if (!el) return;
+    el.textContent = selectedDocFiles.length > 0
+      ? `Đã chọn ${selectedDocFiles.length} tệp • Sẵn sàng`
+      : "Chưa chọn tệp nào";
+  }
+
   function renderSelectedFiles() {
     const list = $("doc-file-list");
     $("doc-batch-wrap").classList.toggle("hidden", selectedDocFiles.length < 2);
+    updateDocStatusLine();
     if (!selectedDocFiles.length) {
       list.classList.add("hidden");
       list.innerHTML = "";
@@ -1692,7 +1819,6 @@
   function renderDocHistory() {
     const box = $("doc-history");
     $("doc-empty").classList.toggle("hidden", docsCache.length > 0);
-    $("doc-history-actions").classList.toggle("hidden", docsCache.length === 0);
     const entries = buildHistoryEntries();
     box.innerHTML = entries.map(entry => {
       if (entry.isBatch) {
@@ -1786,7 +1912,7 @@
         }
       }
     } catch (err) {
-      toast("Lỗi tải lịch sử Document AI: " + err.message);
+      toast("Lỗi tải lịch sử Docs AI: " + err.message);
     }
   }
 
@@ -1876,13 +2002,9 @@
     renderActiveDoc(item);
   });
 
-  $("doc-btn-export-all").addEventListener("click", () => {
-    downloadFile("/api/documents/export-all.xlsx", "document_ai_tong_hop.xlsx");
-  });
-
   $("doc-btn-clear").addEventListener("click", () => {
     openConfirm({
-      title: "Dọn sạch toàn bộ lịch sử trích xuất?",
+      title: "Dọn sạch toàn bộ lịch sử tài liệu?",
       desc: "Tất cả tài liệu đã trích xuất trong cơ sở dữ liệu sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
       confirmLabel: "Dọn sạch",
       onConfirm: async () => {
@@ -1891,10 +2013,13 @@
         selectedDocId = null;
         selectedBatchId = null;
         selectedBatchChildId = null;
+        selectedDocFiles = [];
+        $("doc-file").value = "";
         $("doc-st-total").textContent = "0";
         $("doc-st-invoice").textContent = "0";
         $("doc-st-cv").textContent = "0";
         $("doc-st-general").textContent = "0";
+        renderSelectedFiles();
         renderDocHistory();
         renderActiveDoc(null);
         toast(`Đã dọn sạch ${r.deleted} tài liệu`);
@@ -1903,6 +2028,7 @@
   });
 
   $("btn-extract").addEventListener("click", async () => {
+    if (isExtracting) return;
     if (!selectedDocFiles.length) {
       toast("Vui lòng chọn ít nhất 1 file PDF hoặc ảnh");
       return;
@@ -1921,6 +2047,7 @@
     btn.disabled = true;
     setExtractingLock(true);
     btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang trích xuất...</span>';
+    $("doc-status-line").classList.add("hidden");
     $("doc-loading").classList.remove("hidden");
     refreshIcons();
 
@@ -1975,7 +2102,9 @@
       btn.disabled = false;
       btn.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4"></i><span>Trích xuất dữ liệu</span>';
       $("doc-loading").classList.add("hidden");
+      $("doc-status-line").classList.remove("hidden");
       $("doc-loading-text").textContent = "Đang phân tích tài liệu bằng chuỗi AI dự phòng...";
+      updateDocStatusLine();
       refreshIcons();
     }
   });
@@ -2016,6 +2145,7 @@
       <p class="clamp-6 whitespace-pre-line break-words text-sm text-zinc-300 leading-relaxed">${esc(v.description)}</p>
       <div class="flex items-center justify-between gap-1.5 md:justify-start md:gap-2 mt-3">
         ${link}
+        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="video"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Làm video</button>
         <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${v.sent ? "Gửi lại" : "Gửi Telegram"}</button>
         <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 md:ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
       </div>
@@ -2042,7 +2172,9 @@
     const id = Number(btn.closest("article").dataset.id);
     const v = ttCache.find(x => x.id === id);
     try {
-      if (btn.dataset.act === "send") {
+      if (btn.dataset.act === "video") {
+        openVideoStudioWith(v?.description);
+      } else if (btn.dataset.act === "send") {
         btn.disabled = true;
         btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>Đang gửi...';
         refreshIcons();
@@ -2095,6 +2227,13 @@
       confirmLabel: "Dọn sạch",
       onConfirm: async () => {
         const r = await api("/api/tiktok", { method: "DELETE" });
+        ttCache = [];
+        $("tt-st-total").textContent = "0";
+        $("tt-st-viral").textContent = "0";
+        $("tt-st-pain").textContent = "0";
+        $("tt-st-sent").textContent = "0";
+        $("tt-list").innerHTML = "";
+        $("tt-empty").classList.remove("hidden");
         toast(`Đã dọn sạch ${r.deleted} video`);
         await loadTikTok();
       },
@@ -2134,12 +2273,177 @@
       const pct = s.total ? Math.round((s.step / s.total) * 100) : 0;
       $("tt-progress-pct").textContent = pct + "%";
       $("tt-progress-bar").style.width = pct + "%";
-      $("tt-status-line").textContent = s.is_running ? "" : s.progress_text;
+      $("tt-status-line").textContent = s.is_running ? "Đang chạy tiến trình săn..." : (s.progress_text || "Sẵn sàng");
       if (ttWasRunning && !s.is_running && s.error) toast(s.error.length > 90 ? "Lỗi TikTok — xem chi tiết bên dưới thanh săn" : "Lỗi: " + s.error);
       if (s.is_running || ttWasRunning) await loadTikTok();
       ttWasRunning = s.is_running;
     } catch (e) { /* bỏ qua lỗi mạng tạm thời */ }
   }
+
+  // ---- Video Studio ----
+  let vsRunning = false;
+  let vsCache = [];
+  let vsCurrent = null;
+  let vsCanShare = false;
+  try {
+    vsCanShare = !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "a.mp4", { type: "video/mp4" })] }));
+  } catch (e) { vsCanShare = false; }
+
+  function openVideoStudioWith(text) {
+    $("vs-content").value = String(text || "").trim();
+    setView("video");
+    $("vs-content").focus();
+    toast("Đã điền nội dung vào Video Studio");
+  }
+
+  function releaseVideoEl() {
+    const el = $("vs-video");
+    try { el.pause(); } catch (e) {}
+    el.removeAttribute("src");
+    el.load();
+  }
+
+  function showVideo(v) {
+    vsCurrent = v;
+    if (!v) {
+      releaseVideoEl();
+      $("vs-preview-box").classList.add("hidden");
+      $("vs-preview-empty").classList.remove("hidden");
+      return;
+    }
+    const el = $("vs-video");
+    el.src = v.url;
+    el.load();
+    $("vs-preview-empty").classList.add("hidden");
+    $("vs-preview-box").classList.remove("hidden");
+    $("vs-meta").textContent = `${Number(v.duration || 0).toFixed(0)} giây • ${v.model_used || ""} • ${v.created_at || ""}`;
+    $("vs-btn-share").classList.toggle("hidden", !vsCanShare);
+    refreshIcons();
+  }
+
+  function vsItemHtml(v) {
+    return `
+      <article class="card p-3.5 flex flex-wrap items-center justify-between gap-3" data-vid="${v.id}">
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-medium text-zinc-100 break-words">${esc(v.title || v.filename)}</div>
+          <div class="text-xs text-zinc-500 mt-0.5 tabular-nums break-words">${esc(v.created_at || "")} • ${Number(v.duration || 0).toFixed(0)}s • ${esc(v.model_used || "")}</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" class="btn px-2.5 py-1.5 text-xs" data-vact="view"><i data-lucide="play" class="w-3.5 h-3.5"></i>Xem</button>
+          <button type="button" class="btn px-2.5 py-1.5 text-xs" data-vact="dl"><i data-lucide="download" class="w-3.5 h-3.5"></i></button>
+          <button type="button" class="btn btn-danger px-2.5 py-1.5 text-xs" data-vact="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+      </article>`;
+  }
+
+  async function loadVideos() {
+    try {
+      const data = await api("/api/video/list");
+      vsCache = data.videos || [];
+      $("vs-list").innerHTML = vsCache.map(vsItemHtml).join("");
+      $("vs-empty").classList.toggle("hidden", vsCache.length > 0);
+      if (vsCurrent && !vsCache.some(x => x.id === vsCurrent.id)) showVideo(null);
+      refreshIcons();
+    } catch (err) { toast("Lỗi: " + err.message); }
+  }
+
+  function setVsRunning(on) {
+    vsRunning = on;
+    const btn = $("vs-btn-make");
+    btn.disabled = on;
+    btn.innerHTML = on
+      ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang dựng video...</span>'
+      : '<i data-lucide="clapperboard" class="w-4 h-4"></i><span>Tạo video</span>';
+    $("vs-btn-clear").disabled = on;
+    refreshIcons();
+  }
+
+  $("vs-btn-make").addEventListener("click", async () => {
+    if (vsRunning) return;
+    const content = $("vs-content").value.trim();
+    if (!content) { toast("Vui lòng nhập nội dung để làm video"); $("vs-content").focus(); return; }
+    setVsRunning(true);
+    $("vs-status").textContent = "Đang xử lý kịch bản, giọng đọc & render MP4...";
+    try {
+      const res = await api("/api/video/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, use_ai: $("vs-ai").checked, voice: $("vs-voice").value }),
+      }, 240000);
+      $("vs-status").textContent = "Hoàn tất!";
+      toast("Đã dựng xong video");
+      await loadVideos();
+      showVideo(vsCache.find(x => x.id === res.video.id) || res.video);
+    } catch (err) {
+      $("vs-status").textContent = "Lỗi: " + err.message;
+      toast("Lỗi: " + err.message);
+    } finally {
+      setVsRunning(false);
+    }
+  });
+
+  $("vs-btn-download").addEventListener("click", () => {
+    if (vsCurrent) downloadFile(vsCurrent.download_url, vsCurrent.filename);
+  });
+
+  $("vs-btn-share").addEventListener("click", async () => {
+    if (!vsCurrent) return;
+    try {
+      const resp = await fetch(vsCurrent.download_url);
+      const blob = await resp.blob();
+      const file = new File([blob], vsCurrent.filename, { type: "video/mp4" });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: vsCurrent.title || "Video" });
+    } catch (err) {
+      if (err?.name !== "AbortError") toast("Không thể chia sẻ video");
+    }
+  });
+
+  $("vs-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-vact]");
+    if (!btn) return;
+    const id = Number(btn.closest("article").dataset.vid);
+    const v = vsCache.find(x => x.id === id);
+    if (!v) return;
+    const act = btn.dataset.vact;
+    if (act === "view") {
+      showVideo(v);
+      $("vs-video").scrollIntoView({ behavior: "smooth", block: "center" });
+    } else if (act === "dl") {
+      downloadFile(v.download_url, v.filename);
+    } else if (act === "del") {
+      openConfirm({
+        title: "Xóa video?",
+        desc: "Video này sẽ bị xóa khỏi lịch sử và ổ đĩa.",
+        confirmLabel: "Xóa video",
+        onConfirm: async () => {
+          if (vsCurrent && vsCurrent.id === id) releaseVideoEl();
+          await api(`/api/video/${id}`, { method: "DELETE" });
+          toast("Đã xóa video");
+          if (vsCurrent && vsCurrent.id === id) showVideo(null);
+          await loadVideos();
+        },
+      });
+    }
+  });
+
+  $("vs-btn-clear").addEventListener("click", () => {
+    openConfirm({
+      title: "Dọn sạch toàn bộ lịch sử video?",
+      desc: "Tất cả video đã tạo và file trong thư mục lưu trữ sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
+      confirmLabel: "Dọn sạch",
+      onConfirm: async () => {
+        releaseVideoEl();
+        const r = await api("/api/video/clear", { method: "POST" });
+        vsCache = [];
+        showVideo(null);
+        $("vs-list").innerHTML = "";
+        $("vs-empty").classList.remove("hidden");
+        $("vs-status").textContent = "Sẵn sàng";
+        toast(`Đã dọn sạch ${r.deleted} video`);
+        await loadVideos();
+      },
+    });
+  });
 
   syncDocModes();
   syncBatchModes();

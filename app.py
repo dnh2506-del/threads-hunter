@@ -2,6 +2,7 @@ import asyncio
 import csv
 import io
 import json
+import os
 import sys
 import threading
 from datetime import datetime, timedelta
@@ -23,7 +24,15 @@ from platforms.document_ai import (
 )
 from platforms.threads import ThreadsHunter, clean_post_content
 from platforms.tiktok import TikTokBlockedError, TikTokHunter
-from platforms.web_auditor import AUDITS_DIR, VisualReviewError, audit_website, run_visual_review
+from platforms.web_auditor import (
+    AUDITS_DIR,
+    VisualReviewError,
+    audit_website,
+    clear_audit_files,
+    run_visual_review,
+)
+from core.video_maker import VIDEOS_DIR, clear_video_files, safe_video_path
+from platforms.video_studio import create_video
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -34,6 +43,8 @@ INDEX_FILE = BASE_DIR / "templates" / "index.html"
 app = FastAPI(title="Threads Hunter • AI Command Center")
 AUDITS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static/audits", StaticFiles(directory=str(AUDITS_DIR)), name="audits")
+VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static/videos", StaticFiles(directory=str(VIDEOS_DIR)), name="videos")
 
 _audit_lock = threading.Lock()
 _audit_running = False
@@ -322,14 +333,10 @@ def api_list_audits() -> dict[str, Any]:
 def api_clear_audits() -> dict[str, Any]:
     with Storage() as storage:
         rows = storage.clear_audits()
-    for row in rows:
-        aid = row.get("audit_id")
-        if aid:
-            for suffix in ("", "_desktop"):
-                try:
-                    (AUDITS_DIR / f"{aid}{suffix}.png").unlink(missing_ok=True)
-                except OSError:
-                    pass
+    try:
+        clear_audit_files()
+    except PermissionError:
+        pass
     return {"ok": True, "deleted": len(rows)}
 
 
@@ -344,6 +351,8 @@ def api_delete_audit(audit_row_id: int) -> dict[str, Any]:
         for suffix in ("", "_desktop"):
             try:
                 (AUDITS_DIR / f"{aid}{suffix}.png").unlink(missing_ok=True)
+            except PermissionError:
+                pass
             except OSError:
                 pass
     return {"ok": True}
@@ -598,6 +607,106 @@ def api_tiktok_delete(video_row_id: int) -> dict[str, Any]:
     with Storage() as storage:
         if not storage.delete_tiktok_video(video_row_id):
             raise HTTPException(status_code=404, detail="Không tìm thấy video.")
+    return {"ok": True}
+
+
+# ---- Video Studio Endpoints ----
+_video_lock = threading.Lock()
+_video_running = False
+
+
+class VideoRequest(BaseModel):
+    content: str = Field(..., min_length=1, max_length=6000)
+    use_ai: bool = False
+    voice: str = Field("female", pattern="^(female|male)$")
+
+
+def _serialize_video(row: dict[str, Any]) -> dict[str, Any]:
+    try:
+        slides = json.loads(row.get("slides_json") or "[]")
+    except Exception:
+        slides = []
+    return {
+        "id": row["id"],
+        "filename": row["filename"],
+        "url": f"/static/videos/{row['filename']}",
+        "download_url": f"/api/video/download/{row['filename']}",
+        "title": row.get("title") or "",
+        "voice": row.get("voice") or "",
+        "model_used": row.get("model_used") or "",
+        "voice_script": row.get("voice_script") or "",
+        "slides": slides,
+        "duration": row.get("duration_sec") or 0,
+        "created_at": _format_vn_time(row.get("created_at")),
+    }
+
+
+@app.post("/api/video/generate")
+async def api_video_generate(req: VideoRequest) -> dict[str, Any]:
+    global _video_running
+    with _video_lock:
+        if _video_running:
+            raise HTTPException(status_code=409, detail="Đang có một video đang được dựng, vui lòng đợi hoàn tất.")
+        _video_running = True
+    try:
+        result = await create_video(req.content, req.use_ai, req.voice)
+        result["voice"] = req.voice
+        with Storage() as storage:
+            row_id = storage.save_video(result)
+            row = storage.get_video(row_id)
+        return {"video": _serialize_video(row)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Dựng video thất bại: {exc}") from exc
+    finally:
+        with _video_lock:
+            _video_running = False
+
+
+@app.get("/api/video/list")
+def api_video_list() -> dict[str, Any]:
+    with Storage() as storage:
+        rows = storage.list_videos()
+    return {"videos": [_serialize_video(r) for r in rows if safe_video_path(r["filename"])]}
+
+
+@app.get("/api/video/download/{filename}")
+def api_video_download(filename: str) -> FileResponse:
+    safe_name = os.path.basename(filename)
+    path = safe_video_path(safe_name)
+    if not path or safe_name != filename:
+        raise HTTPException(status_code=404, detail="Không tìm thấy video.")
+    return FileResponse(
+        path,
+        media_type="video/mp4",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
+@app.post("/api/video/clear")
+def api_video_clear() -> dict[str, Any]:
+    with Storage() as storage:
+        deleted = storage.clear_videos()
+    try:
+        clear_video_files()
+    except PermissionError:
+        pass
+    return {"ok": True, "deleted": deleted}
+
+
+@app.delete("/api/video/{video_id}")
+def api_video_delete(video_id: int) -> dict[str, Any]:
+    with Storage() as storage:
+        row = storage.delete_video(video_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Không tìm thấy video.")
+    path = safe_video_path(row["filename"])
+    if path:
+        try:
+            path.unlink()
+        except PermissionError:
+            pass
     return {"ok": True}
 
 

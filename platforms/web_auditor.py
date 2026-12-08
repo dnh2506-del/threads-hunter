@@ -20,6 +20,27 @@ except ImportError:  # pragma: no cover
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 AUDITS_DIR = BASE_DIR / "static" / "audits"
+_AUDIT_MEDIA_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def clear_audit_files() -> int:
+    """Xóa các file ảnh media (.png, .jpg, .jpeg, .webp) trong static/audits/, giữ nguyên thư mục gốc và .gitkeep."""
+    removed = 0
+    if not AUDITS_DIR.exists():
+        return 0
+    for item in AUDITS_DIR.iterdir():
+        if item.name == ".gitkeep" or not item.is_file():
+            continue
+        if item.suffix.lower() not in _AUDIT_MEDIA_EXTS:
+            continue
+        try:
+            item.unlink()
+            removed += 1
+        except PermissionError:
+            pass
+        except OSError:
+            pass
+    return removed
 
 _DOM_INSPECT_JS = """
 () => {

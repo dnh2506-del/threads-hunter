@@ -125,6 +125,21 @@ class Storage:
             )
             """
         )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS generated_videos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT NOT NULL UNIQUE,
+                title TEXT,
+                voice TEXT,
+                model_used TEXT,
+                voice_script TEXT,
+                slides_json TEXT,
+                duration_sec REAL DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
         self.conn.commit()
 
     def is_seen(self, platform: str, post_id: str) -> bool:
@@ -484,6 +499,48 @@ class Storage:
 
     def clear_tiktok_videos(self) -> int:
         cur = self.conn.execute("DELETE FROM tiktok_videos")
+        self.conn.commit()
+        return cur.rowcount
+
+    # ---- Video Studio (generated_videos) ----
+    def save_video(self, v: dict[str, Any]) -> int:
+        cur = self.conn.execute(
+            """
+            INSERT INTO generated_videos (
+                filename, title, voice, model_used, voice_script, slides_json, duration_sec
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                v["filename"],
+                v.get("title", ""),
+                v.get("voice", ""),
+                v.get("model_used", ""),
+                v.get("voice_script", ""),
+                json.dumps(v.get("slides") or [], ensure_ascii=False),
+                float(v.get("duration", 0)),
+            ),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def list_videos(self, limit: int = 50) -> list[dict[str, Any]]:
+        cur = self.conn.execute("SELECT * FROM generated_videos ORDER BY id DESC LIMIT ?", (limit,))
+        return [dict(r) for r in cur.fetchall()]
+
+    def get_video(self, row_id: int) -> dict[str, Any] | None:
+        row = self.conn.execute("SELECT * FROM generated_videos WHERE id = ?", (row_id,)).fetchone()
+        return dict(row) if row else None
+
+    def delete_video(self, row_id: int) -> dict[str, Any] | None:
+        row = self.get_video(row_id)
+        if not row:
+            return None
+        self.conn.execute("DELETE FROM generated_videos WHERE id = ?", (row_id,))
+        self.conn.commit()
+        return row
+
+    def clear_videos(self) -> int:
+        cur = self.conn.execute("DELETE FROM generated_videos")
         self.conn.commit()
         return cur.rowcount
 

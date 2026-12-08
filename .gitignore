@@ -4,8 +4,10 @@
 *.db-wal
 *.db-shm
 *.csv
+*.xlsx
 browser_profile/
 static/audits/
 __pycache__/
 *.py[cod]
 patch*.py
+static/videos/

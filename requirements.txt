@@ -6,3 +6,5 @@ uvicorn
 openpyxl
 python-multipart
 Pillow
+edge-tts
+imageio-ffmpeg
