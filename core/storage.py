@@ -54,11 +54,24 @@ class Storage:
                 passed_count INTEGER DEFAULT 0,
                 mobile_overflow INTEGER DEFAULT 0,
                 screenshot_url TEXT,
+                desktop_screenshot_path TEXT DEFAULT '',
                 report_json TEXT,
+                visual_review_json TEXT DEFAULT '',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
+        audit_cols = {
+            row[1] for row in self.conn.execute("PRAGMA table_info(web_audits)")
+        }
+        if "desktop_screenshot_path" not in audit_cols:
+            self.conn.execute(
+                "ALTER TABLE web_audits ADD COLUMN desktop_screenshot_path TEXT DEFAULT ''"
+            )
+        if "visual_review_json" not in audit_cols:
+            self.conn.execute(
+                "ALTER TABLE web_audits ADD COLUMN visual_review_json TEXT DEFAULT ''"
+            )
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS document_extractions (
@@ -232,8 +245,8 @@ class Storage:
             INSERT INTO web_audits (
                 audit_id, url, final_url, http_status, load_time_ms,
                 health_score, critical_count, warning_count, passed_count,
-                mobile_overflow, screenshot_url, report_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                mobile_overflow, screenshot_url, desktop_screenshot_path, report_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 result["audit_id"],
@@ -247,11 +260,25 @@ class Storage:
                 int(summary.get("passed_count", len(result.get("passed") or []))),
                 1 if result.get("mobile_overflow") else 0,
                 result.get("screenshot_url", ""),
+                result.get("desktop_screenshot_url", ""),
                 json.dumps(result, ensure_ascii=False),
             ),
         )
         self.conn.commit()
         return int(cur.lastrowid)
+
+    def get_audit_by_audit_id(self, audit_id: str) -> dict[str, Any] | None:
+        row = self.conn.execute(
+            "SELECT * FROM web_audits WHERE audit_id = ?", (audit_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def save_visual_review(self, row_id: int, review: dict[str, Any]) -> None:
+        self.conn.execute(
+            "UPDATE web_audits SET visual_review_json = ? WHERE id = ?",
+            (json.dumps(review, ensure_ascii=False), row_id),
+        )
+        self.conn.commit()
 
     def list_audits(self, limit: int = 50) -> list[dict[str, Any]]:
         cur = self.conn.execute(
@@ -278,7 +305,7 @@ class Storage:
         rows = [
             dict(r)
             for r in self.conn.execute(
-                "SELECT audit_id, screenshot_url FROM web_audits"
+                "SELECT audit_id, screenshot_url, desktop_screenshot_path FROM web_audits"
             ).fetchall()
         ]
         self.conn.execute("DELETE FROM web_audits")

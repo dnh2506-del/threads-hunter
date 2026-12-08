@@ -916,6 +916,92 @@
     toast("Đã tải báo cáo Markdown (.md)");
   }
 
+  function renderVisualReviewBlock(vr) {
+    if (!vr) return "";
+    const tone = scoreTone(vr.ux_score || 0);
+    const sevStyle = (sev) => {
+      if (sev === "Nghiêm trọng") return { cls: "text-rose-400 bg-rose-500/10 border-rose-500/20", dot: "bg-rose-400" };
+      if (sev === "Cảnh báo") return { cls: "text-amber-300 bg-amber-500/10 border-amber-500/20", dot: "bg-amber-300" };
+      return { cls: "text-sky-300 bg-sky-500/10 border-sky-500/20", dot: "bg-sky-400" };
+    };
+    const itemsHtml = (vr.findings || []).length
+      ? vr.findings.map(f => {
+          const st = sevStyle(f.severity);
+          return `
+            <li class="rounded-lg bg-[#09090b] border border-white/10 px-3 py-2.5">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${st.cls}"><span class="dot ${st.dot}"></span>${esc(f.severity)}</span>
+                <span class="badge text-zinc-400">${esc(f.device || "Cả hai")}</span>
+                <span class="text-xs font-medium text-zinc-100 break-words">${esc(f.title)}</span>
+              </div>
+              ${f.detail ? `<div class="text-[11px] text-zinc-400 leading-relaxed break-words">${esc(f.detail)}</div>` : ""}
+            </li>`;
+        }).join("")
+      : `<li class="rounded-lg bg-[#09090b] border border-white/10 px-3 py-2.5 text-xs text-zinc-400">Không phát hiện lỗi thẩm mỹ hay vỡ bố cục đáng kể.</li>`;
+
+    return `
+      <div class="rounded-xl border border-indigo-500/25 bg-[#0d0d0f] p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+            <span>✨ Đánh giá giao diện (AI Vision)</span>
+          </div>
+          <div class="flex items-center gap-2">
+            ${vr.model_used ? `<span class="text-[11px] text-zinc-500">${esc(vr.model_used)}</span>` : ""}
+            <span class="badge ${tone.text} tabular-nums font-semibold">UI/UX: ${Number(vr.ux_score || 0)}/100</span>
+          </div>
+        </div>
+        <p class="text-xs text-zinc-300 leading-relaxed break-words mb-3">${esc(vr.summary || "")}</p>
+        <ul class="space-y-2">${itemsHtml}</ul>
+      </div>
+    `;
+  }
+
+  function renderVisualReviewError(msg) {
+    return `
+      <div class="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5">
+        <div class="flex items-center gap-2 text-xs font-semibold text-rose-300 mb-1">
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>✨ Đánh giá giao diện (AI Vision) — Thất bại</span>
+        </div>
+        <p class="text-xs text-rose-200/90 leading-relaxed break-words">${esc(msg || "Không thể phân tích ảnh lúc này.")}</p>
+      </div>
+    `;
+  }
+
+  let qaShotMode = "mobile";
+  let qaVisualReviewRunning = false;
+
+  function switchAuditPreview(mode, audit) {
+    if (!audit) return;
+    if (mode === "desktop" && !audit.desktop_screenshot_url) return;
+    qaShotMode = mode;
+    const url = mode === "desktop" ? audit.desktop_screenshot_url : audit.screenshot_url;
+    const img = $("qa-shot-img");
+    const link = $("qa-shot-link");
+    const raw = $("qa-shot-raw");
+    const frame = $("qa-shot-frame");
+    if (img && url) {
+      img.src = url;
+      img.alt = `${mode === "desktop" ? "Desktop" : "Mobile"} screenshot`;
+    }
+    if (link && url) link.href = url;
+    if (raw) {
+      raw.href = url || "#";
+      raw.classList.toggle("hidden", !url);
+    }
+    if (frame) {
+      frame.className = mode === "mobile" ? "max-w-[260px] mx-auto lg:max-w-none" : "";
+    }
+    document.querySelectorAll(".qa-shot-btn").forEach(b => {
+      const active = b.dataset.shot === mode;
+      b.classList.toggle("bg-white/10", active);
+      b.classList.toggle("text-zinc-50", active);
+      b.classList.toggle("text-zinc-400", !active);
+      b.classList.toggle("hover:text-zinc-200", !active);
+    });
+  }
+
   function renderActiveAudit(a) {
     const wrap = $("qa-report-wrap");
     if (!a) {
@@ -923,13 +1009,15 @@
       wrap.innerHTML = "";
       return;
     }
+    if (qaShotMode === "desktop" && !a.desktop_screenshot_url) qaShotMode = "mobile";
     const tone = scoreTone(a.health_score);
     const radius = 32;
     const circ = 2 * Math.PI * radius;
     const offset = circ * (1 - Math.max(0, Math.min(100, a.health_score)) / 100);
-    const imgHtml = a.screenshot_url
-      ? `<a href="${esc(a.screenshot_url)}" target="_blank" rel="noopener" class="block max-h-[600px] overflow-y-auto rounded-xl border border-white/10 bg-[#09090b] hover:border-white/25 transition">
-           <img src="${esc(a.screenshot_url)}" alt="Mobile screenshot" class="w-full h-auto block">
+    const activeShotUrl = qaShotMode === "desktop" ? a.desktop_screenshot_url : a.screenshot_url;
+    const imgHtml = activeShotUrl
+      ? `<a id="qa-shot-link" href="${esc(activeShotUrl)}" target="_blank" rel="noopener" class="block max-h-[600px] overflow-y-auto rounded-xl border border-white/10 bg-[#09090b] hover:border-white/25 transition">
+           <img id="qa-shot-img" src="${esc(activeShotUrl)}" alt="${qaShotMode === "desktop" ? "Desktop" : "Mobile"} screenshot" class="w-full h-auto block">
          </a>`
       : `<div class="rounded-xl border border-white/10 p-8 text-center text-xs text-zinc-500">Không có ảnh chụp</div>`;
 
@@ -960,10 +1048,13 @@
               </div>
             </div>
           </div>
-          <div class="flex items-center gap-2 w-full sm:w-auto md:ml-auto shrink-0">
-            <button type="button" id="qa-export-md" class="btn w-full sm:w-auto justify-center px-3 py-2 text-xs"><i data-lucide="file-down" class="w-3.5 h-3.5"></i>Xuất báo cáo (.md)</button>
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto md:ml-auto shrink-0">
+            <button type="button" id="qa-visual-review-btn" class="btn flex-1 sm:flex-initial justify-center px-3 py-2 text-xs whitespace-nowrap"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i><span>${a.visual_review ? "AI Soi lại UI/UX" : "✨ AI Soi UI/UX"}</span></button>
+            <button type="button" id="qa-export-md" class="btn flex-1 sm:flex-initial justify-center px-3 py-2 text-xs whitespace-nowrap"><i data-lucide="file-down" class="w-3.5 h-3.5"></i>Xuất báo cáo (.md)</button>
           </div>
         </div>
+
+        <div id="qa-visual-review-wrap" class="mt-4 empty:hidden">${renderVisualReviewBlock(a.visual_review)}</div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
           <div class="lg:col-span-8 space-y-3">
@@ -973,18 +1064,61 @@
           </div>
           <div class="lg:col-span-4 lg:sticky lg:top-6 self-start">
             <div class="flex items-center justify-between gap-2 mb-2">
-              <div class="text-xs font-medium text-zinc-400 flex items-center gap-1.5 whitespace-nowrap">
-                <i data-lucide="smartphone" class="w-3.5 h-3.5 shrink-0"></i>Ảnh Mobile (390×844)
+              <div class="inline-flex items-center rounded-lg border border-white/10 p-0.5 shrink-0" style="background:#09090b">
+                <button type="button" data-shot="mobile" class="qa-shot-btn px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition ${qaShotMode === "mobile" ? "bg-white/10 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"}">Mobile</button>
+                <button type="button" data-shot="desktop" ${a.desktop_screenshot_url ? "" : "disabled"} class="qa-shot-btn px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap transition ${qaShotMode === "desktop" ? "bg-white/10 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"} ${a.desktop_screenshot_url ? "" : "opacity-40 cursor-not-allowed"}">Desktop</button>
               </div>
-              ${a.screenshot_url ? `<a href="${esc(a.screenshot_url)}" target="_blank" rel="noopener" class="text-xs text-zinc-400 hover:text-zinc-200 transition whitespace-nowrap">Ảnh gốc ↗</a>` : ""}
+              <a id="qa-shot-raw" href="${esc(activeShotUrl || "#")}" target="_blank" rel="noopener" class="text-xs text-zinc-400 hover:text-zinc-200 transition whitespace-nowrap ${activeShotUrl ? "" : "hidden"}">Ảnh gốc ↗</a>
             </div>
-            <div class="max-w-[260px] mx-auto lg:max-w-none">${imgHtml}</div>
+            <div id="qa-shot-frame" class="${qaShotMode === "mobile" ? "max-w-[260px] mx-auto lg:max-w-none" : ""}">${imgHtml}</div>
           </div>
         </div>
       </div>
     `;
     wrap.classList.remove("hidden");
     $("qa-export-md").addEventListener("click", () => downloadMarkdown(a));
+    wrap.querySelectorAll(".qa-shot-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchAuditPreview(btn.dataset.shot, a));
+    });
+    const vrBtn = $("qa-visual-review-btn");
+    if (qaVisualReviewRunning) {
+      vrBtn.disabled = true;
+      vrBtn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-indigo-400"></i><span>AI đang soi ảnh...</span>';
+    }
+    vrBtn.addEventListener("click", async () => {
+      if (qaVisualReviewRunning) return;
+      const btn = $("qa-visual-review-btn");
+      const auditBtn = $("btn-audit");
+      qaVisualReviewRunning = true;
+      btn.disabled = true;
+      if (auditBtn) auditBtn.disabled = true;
+      btn.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-indigo-400"></i><span>AI đang soi ảnh...</span>';
+      refreshIcons();
+      try {
+        const force = Boolean(a.visual_review);
+        const res = await api(`/api/audits/${a.id}/visual-review${force ? "?force=true" : ""}`, { method: "POST" }, 110000);
+        a.visual_review = res.visual_review;
+        const idx = auditsCache.findIndex(x => x.id === a.id);
+        if (idx !== -1) auditsCache[idx].visual_review = res.visual_review;
+        const vrWrap = $("qa-visual-review-wrap");
+        if (vrWrap) vrWrap.innerHTML = renderVisualReviewBlock(res.visual_review);
+        toast(`AI đã chấm UI/UX: ${res.visual_review.ux_score}/100`);
+      } catch (err) {
+        const msg = err?.message || "Không thể phân tích ảnh lúc này.";
+        const vrWrap = $("qa-visual-review-wrap");
+        if (vrWrap) vrWrap.innerHTML = renderVisualReviewError(msg);
+        toast("Lỗi: " + msg);
+      } finally {
+        qaVisualReviewRunning = false;
+        if (auditBtn) auditBtn.disabled = false;
+        const curBtn = $("qa-visual-review-btn");
+        if (curBtn) {
+          curBtn.disabled = false;
+          curBtn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i><span>${a.visual_review ? "AI Soi lại UI/UX" : "✨ AI Soi UI/UX"}</span>`;
+        }
+        refreshIcons();
+      }
+    });
     refreshIcons();
   }
 

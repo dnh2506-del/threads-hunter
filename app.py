@@ -23,7 +23,7 @@ from platforms.document_ai import (
 )
 from platforms.threads import ThreadsHunter, clean_post_content
 from platforms.tiktok import TikTokBlockedError, TikTokHunter
-from platforms.web_auditor import AUDITS_DIR, audit_website
+from platforms.web_auditor import AUDITS_DIR, VisualReviewError, audit_website, run_visual_review
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -254,6 +254,12 @@ def _serialize_audit(row: dict[str, Any]) -> dict[str, Any]:
             report = json.loads(row["report_json"])
         except Exception:
             report = {}
+    visual_review: dict[str, Any] | None = None
+    if row.get("visual_review_json"):
+        try:
+            visual_review = json.loads(row["visual_review_json"])
+        except Exception:
+            visual_review = None
     return {
         "id": row["id"],
         "audit_id": row["audit_id"],
@@ -268,6 +274,8 @@ def _serialize_audit(row: dict[str, Any]) -> dict[str, Any]:
         "mobile_overflow": bool(row.get("mobile_overflow")),
         "mobile_overflow_px": report.get("mobile_overflow_px", 0),
         "screenshot_url": row.get("screenshot_url") or "",
+        "desktop_screenshot_url": row.get("desktop_screenshot_path") or "",
+        "visual_review": visual_review,
         "seo": report.get("seo") or {},
         "critical": report.get("critical") or [],
         "warning": report.get("warning") or [],
@@ -317,11 +325,11 @@ def api_clear_audits() -> dict[str, Any]:
     for row in rows:
         aid = row.get("audit_id")
         if aid:
-            png = AUDITS_DIR / f"{aid}.png"
-            try:
-                png.unlink(missing_ok=True)
-            except OSError:
-                pass
+            for suffix in ("", "_desktop"):
+                try:
+                    (AUDITS_DIR / f"{aid}{suffix}.png").unlink(missing_ok=True)
+                except OSError:
+                    pass
     return {"ok": True, "deleted": len(rows)}
 
 
@@ -333,13 +341,41 @@ def api_delete_audit(audit_row_id: int) -> dict[str, Any]:
             raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi kiểm thử.")
     aid = deleted.get("audit_id")
     if aid:
-        png = AUDITS_DIR / f"{aid}.png"
-        if png.exists():
+        for suffix in ("", "_desktop"):
             try:
-                png.unlink()
+                (AUDITS_DIR / f"{aid}{suffix}.png").unlink(missing_ok=True)
             except OSError:
                 pass
     return {"ok": True}
+
+
+@app.post("/api/audits/{audit_id}/visual-review")
+async def api_visual_review(audit_id: str, force: bool = Query(False)) -> dict[str, Any]:
+    with Storage() as storage:
+        row = storage.get_audit(int(audit_id)) if audit_id.isdigit() else storage.get_audit_by_audit_id(audit_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi kiểm thử.")
+        if not force and row.get("visual_review_json"):
+            try:
+                cached = json.loads(row["visual_review_json"])
+                if cached:
+                    return {"visual_review": cached, "cached": True}
+            except Exception:
+                pass
+
+    try:
+        review = await asyncio.to_thread(
+            run_visual_review, row["audit_id"], row.get("final_url") or row["url"]
+        )
+        with Storage() as storage:
+            storage.save_visual_review(row["id"], review)
+        return {"visual_review": review, "cached": False}
+    except VisualReviewError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="AI Soi UI/UX gặp lỗi không xác định khi xử lý.") from exc
 
 
 @app.delete("/api/posts/{post_id}")
