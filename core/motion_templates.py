@@ -1,4 +1,4 @@
-"""Thư viện 8 cảnh hoạt họa UI (HTML/CSS/JS tự chứa, offline) cho AI Web-Motion Studio.
+"""Thư viện 9 cảnh hoạt họa UI (HTML/CSS/JS tự chứa, offline) cho AI Web-Motion Studio v2.
 
 `build_timeline_html(storyboard, durations_ms)` sinh 1 file HTML duy nhất, viewport 720x1280 (stage gốc 360x640 phóng 2x).
 Timeline chỉ chạy khi Playwright gọi `window.__startTimeline()`; mỗi cảnh được dựng lại DOM
@@ -8,8 +8,17 @@ Mọi chữ hiển thị đều đi qua `textContent` nên an toàn trước HTM
 
 from __future__ import annotations
 
+import base64
 import json
+import os
+import re
+from pathlib import Path
 from typing import Any
+
+from PIL import Image
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+UPLOADS_DIR = BASE_DIR / "static" / "uploads"
 
 LAYOUTS = (
     "hero_hook",
@@ -19,8 +28,11 @@ LAYOUTS = (
     "before_after",
     "phone_mockup",
     "terminal_code",
+    "product_showcase",
     "cta_outro",
 )
+
+STANDARD_LAYOUTS = tuple(l for l in LAYOUTS if l != "product_showcase")
 
 LAYOUT_LABELS = {
     "hero_hook": "Hero",
@@ -30,8 +42,11 @@ LAYOUT_LABELS = {
     "before_after": "Trước/Sau",
     "phone_mockup": "Điện thoại",
     "terminal_code": "Terminal",
+    "product_showcase": "Sản phẩm",
     "cta_outro": "CTA",
 }
+
+OUTRO_STYLES = ("pulse_ring", "minimal_card", "kinetic_banner")
 
 THEMES = ("linear-dark", "cyber-neon", "apple-light", "sunset-glow")
 DEFAULT_THEME = "linear-dark"
@@ -39,27 +54,170 @@ DEFAULT_THEME = "linear-dark"
 VIEWPORT_W, VIEWPORT_H = 720, 1280
 DEVICE_SCALE = 1
 
+_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_MIME_BY_EXT = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
 
 def _s(value: Any, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit]
 
 
-def _safe_scene(raw: dict[str, Any], index: int) -> dict[str, Any]:
+def _valid_hex(value: Any) -> str | None:
+    raw = str(value or "").strip()
+    if not _HEX_COLOR_RE.match(raw):
+        return None
+    if len(raw) == 4:
+        return "#" + "".join(ch * 2 for ch in raw[1:]).upper()
+    return raw.upper()
+
+
+def _hex_to_rgb(hx: str) -> tuple[int, int, int]:
+    h = hx.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _luminance(r: int, g: int, b: int) -> float:
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+
+
+def sanitize_custom_colors(raw: Any) -> dict[str, str] | None:
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, str] = {}
+    for key in ("bg", "accent1", "accent2"):
+        hx = _valid_hex(raw.get(key))
+        if hx:
+            out[key] = hx
+    return out or None
+
+
+def _build_custom_color_css(custom_colors: dict[str, str] | None) -> str:
+    if not custom_colors:
+        return ""
+    decls: list[str] = []
+    bg = custom_colors.get("bg")
+    ac1 = custom_colors.get("accent1")
+    ac2 = custom_colors.get("accent2") or ac1
+
+    if bg:
+        r, g, b = _hex_to_rgb(bg)
+        is_light = _luminance(r, g, b) >= 0.55
+        if is_light:
+            r2, g2, b2 = min(255, r + 10), min(255, g + 10), min(255, b + 10)
+            decls.extend([
+                f"--bg:{bg}",
+                f"--bg2:#{r2:02X}{g2:02X}{b2:02X}",
+                "--tx:#18181b",
+                "--mu:#52525b",
+                "--card:rgba(255,255,255,.82)",
+                "--cb:rgba(0,0,0,.10)",
+                f"--sub:rgba({r},{g},{b},.78)",
+            ])
+        else:
+            r2, g2, b2 = min(255, r + 14), min(255, g + 14), min(255, b + 16)
+            decls.extend([
+                f"--bg:{bg}",
+                f"--bg2:#{r2:02X}{g2:02X}{b2:02X}",
+                "--tx:#fafafa",
+                "--mu:#a1a1aa",
+                "--card:rgba(255,255,255,.06)",
+                "--cb:rgba(255,255,255,.14)",
+                f"--sub:rgba({r},{g},{b},.68)",
+            ])
+
+    if ac1:
+        r, g, b = _hex_to_rgb(ac1)
+        btn_tx = "#09090b" if _luminance(r, g, b) >= 0.45 else "#ffffff"
+        decls.extend([
+            f"--ac:{ac1}",
+            f"--accent:{ac1}",
+            f"--g1:rgba({r},{g},{b},.48)",
+            f"--btn-tx:{btn_tx}",
+        ])
+
+    if ac2:
+        r, g, b = _hex_to_rgb(ac2)
+        decls.extend([
+            f"--ac2:{ac2}",
+            f"--g2:rgba({r},{g},{b},.44)",
+        ])
+
+    if not decls:
+        return ""
+    return f"html[data-theme]{{{';'.join(decls)}}}"
+
+
+def _image_has_real_alpha(path: Path) -> bool:
+    """Phát hiện ảnh có pixel alpha trong suốt thực sự (khác PNG nền đặc)."""
+    try:
+        with Image.open(path) as im:
+            has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
+            if not has_alpha:
+                return False
+            alpha = im.convert("RGBA").getchannel("A")
+            lo, _ = alpha.getextrema()
+            return lo < 245
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _load_product_assets(filenames: Any) -> list[dict[str, Any]]:
+    """Đọc ảnh sản phẩm từ static/uploads/ và mã hóa data URI ngay tại bước render HTML."""
+    if not isinstance(filenames, list):
+        return []
+    assets: list[dict[str, Any]] = []
+    for raw in filenames[:3]:
+        name = os.path.basename(str(raw or "").strip())
+        if not name or name != str(raw or "").strip():
+            continue
+        ext = Path(name).suffix.lower()
+        mime = _MIME_BY_EXT.get(ext)
+        if not mime:
+            continue
+        path = UPLOADS_DIR / name
+        if not path.is_file():
+            continue
+        try:
+            b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+            assets.append({
+                "src": f"data:{mime};base64,{b64}",
+                "transparent": _image_has_real_alpha(path),
+            })
+        except OSError:
+            continue
+    return assets
+
+
+def _safe_scene(raw: dict[str, Any], index: int, fallback_outro: str = "pulse_ring") -> dict[str, Any]:
     layout = str(raw.get("layout") or "")
     if layout not in LAYOUTS:
-        layout = LAYOUTS[index % len(LAYOUTS)]
+        layout = STANDARD_LAYOUTS[index % len(STANDARD_LAYOUTS)]
     items = raw.get("items")
     items = [_s(x, 90) for x in items] if isinstance(items, list) else []
+    outro_style = str(raw.get("outro_style") or "").strip().lower()
+    if outro_style not in OUTRO_STYLES:
+        outro_style = fallback_outro if fallback_outro in OUTRO_STYLES else OUTRO_STYLES[0]
+    try:
+        image_index = max(0, min(2, int(raw.get("image_index", 0))))
+    except (TypeError, ValueError):
+        image_index = 0
     return {
         "id": raw.get("id", index + 1),
         "layout": layout,
-        "voice": _s(raw.get("voice"), 260),
+        "voice": _s(raw.get("voice"), 320),
         "headline": _s(raw.get("headline"), 90),
         "subtext": _s(raw.get("subtext"), 130),
         "badge": _s(raw.get("badge"), 28),
         "items": [x for x in items if x][:3],
         "metric_value": _s(raw.get("metric_value"), 16),
         "metric_label": _s(raw.get("metric_label"), 40),
+        "outro_style": outro_style,
+        "image_index": image_index,
     }
 
 
@@ -78,14 +236,38 @@ def build_timeline_html(storyboard: dict[str, Any], durations_ms: list[int | flo
     theme = storyboard.get("theme")
     if theme not in THEMES:
         theme = DEFAULT_THEME
-    scenes = [_safe_scene(sc, i) for i, sc in enumerate(storyboard.get("scenes") or []) if isinstance(sc, dict)]
+    top_outro = str(storyboard.get("outro_style") or "").strip().lower()
+    if top_outro not in OUTRO_STYLES:
+        top_outro = OUTRO_STYLES[0]
+    scenes = [
+        _safe_scene(sc, i, fallback_outro=top_outro)
+        for i, sc in enumerate(storyboard.get("scenes") or [])
+        if isinstance(sc, dict)
+    ]
     if not scenes:
         raise ValueError("Storyboard không có cảnh nào.")
     durs = [max(500, int(round(float(d)))) for d in durations_ms][: len(scenes)]
     if len(durs) != len(scenes):
         raise ValueError("Số thời lượng không khớp số cảnh.")
-    payload = {"theme": theme, "scenes": scenes, "durations": durs}
-    return _HTML.replace("__THEME__", theme).replace("__DATA__", _json_for_script(payload))
+
+    show_counter = bool(storyboard.get("show_counter", True))
+    show_subtitle = bool(storyboard.get("show_subtitle", True))
+    custom_colors = sanitize_custom_colors(storyboard.get("custom_colors"))
+    product_assets = _load_product_assets(storyboard.get("product_images"))
+
+    payload = {
+        "theme": theme,
+        "scenes": scenes,
+        "durations": durs,
+        "show_counter": show_counter,
+        "show_subtitle": show_subtitle,
+        "product_assets": product_assets,
+    }
+    return (
+        _HTML.replace("__THEME__", theme)
+        .replace("__CUSTOM_CSS__", _build_custom_color_css(custom_colors))
+        .replace("__DATA__", _json_for_script(payload))
+    )
 
 
 _HTML = r"""<!DOCTYPE html>
@@ -97,10 +279,11 @@ _HTML = r"""<!DOCTYPE html>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:720px;height:1280px;overflow:hidden;margin:0;padding:0;background:#000}
-html[data-theme=linear-dark]{--bg:#09090b;--bg2:#101014;--g1:rgba(59,130,246,.55);--g2:rgba(139,92,246,.5);--tx:#fafafa;--mu:#a1a1aa;--card:rgba(255,255,255,.06);--cb:rgba(255,255,255,.12);--ac:#60a5fa;--ac2:#a78bfa;--good:#34d399;--bad:#f87171;--sub:rgba(9,9,11,.62);--btn-tx:#09090b;--term:#0b0b0f}
-html[data-theme=cyber-neon]{--bg:#0a0414;--bg2:#12062a;--g1:rgba(217,70,239,.55);--g2:rgba(34,211,238,.5);--tx:#fdf4ff;--mu:#c4b5fd;--card:rgba(217,70,239,.08);--cb:rgba(34,211,238,.35);--ac:#22d3ee;--ac2:#e879f9;--good:#4ade80;--bad:#fb7185;--sub:rgba(10,4,20,.66);--btn-tx:#0a0414;--term:#07030f}
-html[data-theme=apple-light]{--bg:#f5f5f7;--bg2:#ffffff;--g1:rgba(0,113,227,.22);--g2:rgba(175,82,222,.2);--tx:#1d1d1f;--mu:#6e6e73;--card:rgba(255,255,255,.78);--cb:rgba(0,0,0,.08);--ac:#0071e3;--ac2:#af52de;--good:#30a46c;--bad:#e5484d;--sub:rgba(255,255,255,.72);--btn-tx:#ffffff;--term:#1d1d1f}
-html[data-theme=sunset-glow]{--bg:#1a0510;--bg2:#2a0a18;--g1:rgba(251,113,60,.6);--g2:rgba(236,72,153,.55);--tx:#fff7ed;--mu:#fdba9b;--card:rgba(255,255,255,.08);--cb:rgba(251,146,60,.35);--ac:#fb923c;--ac2:#f472b6;--good:#86efac;--bad:#fda4af;--sub:rgba(26,5,16,.62);--btn-tx:#2a0a18;--term:#16040d}
+html[data-theme=linear-dark]{--bg:#09090b;--bg2:#101014;--g1:rgba(59,130,246,.55);--g2:rgba(139,92,246,.5);--tx:#fafafa;--mu:#a1a1aa;--card:rgba(255,255,255,.06);--cb:rgba(255,255,255,.12);--ac:#60a5fa;--accent:#60a5fa;--ac2:#a78bfa;--good:#34d399;--bad:#f87171;--sub:rgba(9,9,11,.62);--btn-tx:#09090b;--term:#0b0b0f}
+html[data-theme=cyber-neon]{--bg:#0a0414;--bg2:#12062a;--g1:rgba(217,70,239,.55);--g2:rgba(34,211,238,.5);--tx:#fdf4ff;--mu:#c4b5fd;--card:rgba(217,70,239,.08);--cb:rgba(34,211,238,.35);--ac:#22d3ee;--accent:#22d3ee;--ac2:#e879f9;--good:#4ade80;--bad:#fb7185;--sub:rgba(10,4,20,.66);--btn-tx:#0a0414;--term:#07030f}
+html[data-theme=apple-light]{--bg:#f5f5f7;--bg2:#ffffff;--g1:rgba(0,113,227,.22);--g2:rgba(175,82,222,.2);--tx:#1d1d1f;--mu:#6e6e73;--card:rgba(255,255,255,.78);--cb:rgba(0,0,0,.08);--ac:#0071e3;--accent:#0071e3;--ac2:#af52de;--good:#30a46c;--bad:#e5484d;--sub:rgba(255,255,255,.72);--btn-tx:#ffffff;--term:#1d1d1f}
+html[data-theme=sunset-glow]{--bg:#1a0510;--bg2:#2a0a18;--g1:rgba(251,113,60,.6);--g2:rgba(236,72,153,.55);--tx:#fff7ed;--mu:#fdba9b;--card:rgba(255,255,255,.08);--cb:rgba(251,146,60,.35);--ac:#fb923c;--accent:#fb923c;--ac2:#f472b6;--good:#86efac;--bad:#fda4af;--sub:rgba(26,5,16,.62);--btn-tx:#2a0a18;--term:#16040d}
+__CUSTOM_CSS__
 body{font-family:'Segoe UI','Segoe UI Emoji',system-ui,sans-serif;color:var(--tx);position:relative;-webkit-font-smoothing:antialiased}
 #stage{position:absolute;top:0;left:0;width:360px;height:640px;transform:scale(2);transform-origin:top left;overflow:hidden;background:linear-gradient(160deg,var(--bg2),var(--bg) 60%);word-break:break-word;overflow-wrap:anywhere}
 .glow{position:absolute;border-radius:50%;filter:blur(60px);pointer-events:none}
@@ -111,6 +294,7 @@ body{font-family:'Segoe UI','Segoe UI Emoji',system-ui,sans-serif;color:var(--tx
 #prog{position:absolute;left:0;top:0;height:3px;width:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,var(--ac),var(--ac2));z-index:20;box-shadow:0 0 10px var(--ac)}
 #badge{position:absolute;right:16px;top:22px;z-index:20;font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--mu);font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:99px;background:var(--card);border:1px solid var(--cb)}
 #scene{position:absolute;left:20px;right:20px;top:58px;bottom:112px;z-index:5}
+#scene.no-sub{bottom:30px}
 .scene-root{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;animation:sceneIn .55s cubic-bezier(.22,1,.36,1) both;transition:opacity .2s,transform .2s}
 .scene-root.out{opacity:0;transform:translateY(-8px) scale(.98)}
 @keyframes sceneIn{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
@@ -203,6 +387,15 @@ html[data-theme=apple-light] .phone{border-color:#1d1d1f}
 .tl{white-space:pre-wrap;word-break:break-word;min-height:1.55em}
 .tl.cmd{color:#22d3ee}.tl.ok{color:#4ade80}
 .okb{padding:7px 18px;border-radius:99px;font-weight:800;font-size:13px;color:#052e16;background:#4ade80;box-shadow:0 0 22px rgba(74,222,128,.7)}
+/* product_showcase */
+.prod-stage{width:100%;display:flex;align-items:center;justify-content:center;padding:4px 0;position:relative}
+.prod-float-wrap{display:flex;align-items:center;justify-content:center;perspective:700px}
+.prod-float{display:block;max-width:236px;max-height:236px;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 20px 35px var(--accent));animation:prodFloat3D 4.2s ease-in-out infinite alternate;transform-style:preserve-3d}
+@keyframes prodFloat3D{0%{transform:translateY(5px) rotateY(-9deg) rotateX(4deg) scale(1)}50%{transform:translateY(-8px) rotateY(4deg) rotateX(-2deg) scale(1.03)}100%{transform:translateY(-3px) rotateY(9deg) rotateX(3deg) scale(1.01)}}
+.prod-card{position:relative;padding:10px;border-radius:22px;overflow:hidden;box-shadow:0 20px 44px rgba(0,0,0,.42),0 0 24px var(--g1);max-width:254px}
+.prod-img{display:block;max-width:232px;max-height:224px;width:auto;height:auto;border-radius:14px;object-fit:contain}
+.prod-shine{position:absolute;inset:-40% auto -40% -70%;width:52%;background:linear-gradient(105deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.38) 50%,rgba(255,255,255,0) 100%);transform:skewX(-20deg);pointer-events:none;animation:shineSweep 2.4s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes shineSweep{0%{left:-75%;opacity:0}18%{opacity:1}65%{left:135%;opacity:1}100%{left:135%;opacity:0}}
 /* cta */
 .cta{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:30px 0}
 .ring{position:absolute;left:50%;top:50%;width:230px;height:230px;margin:-115px 0 0 -115px;border-radius:50%;border:2px solid var(--ac);opacity:0;z-index:-1;animation:breathe 3.2s ease-in-out infinite}
@@ -211,6 +404,17 @@ html[data-theme=apple-light] .phone{border-color:#1d1d1f}
 .ctabtn{padding:13px 30px;border-radius:99px;font-weight:800;font-size:16px;color:var(--btn-tx);background:linear-gradient(90deg,var(--ac),var(--ac2));animation:btnBreath 1.6s ease-in-out infinite alternate}
 @keyframes btnBreath{from{box-shadow:0 0 8px var(--ac);transform:scale(1)}to{box-shadow:0 0 30px var(--ac2);transform:scale(1.05)}}
 .brand{font-size:12px;letter-spacing:.2em;color:var(--mu);font-weight:700;text-transform:uppercase}
+/* cta minimal_card */
+.cta-card{width:100%;padding:24px 20px 22px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;position:relative;overflow:hidden;box-shadow:0 22px 48px rgba(0,0,0,.38)}
+.cta-line{position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--ac),var(--ac2))}
+.cta-div{width:46px;height:2px;border-radius:99px;background:linear-gradient(90deg,var(--ac),var(--ac2));opacity:.75}
+.cta-card-btn{width:100%;padding:13px 18px;border-radius:14px;font-weight:800;font-size:15px;color:var(--btn-tx);background:linear-gradient(90deg,var(--ac),var(--ac2));display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 24px var(--g1)}
+/* cta kinetic_banner */
+.cta-kinetic{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;padding:18px 0}
+.cta-stripe{width:100%;height:4px;border-radius:99px;background:linear-gradient(90deg,transparent,var(--ac),var(--ac2),transparent);animation:stripePulse 1.8s ease-in-out infinite alternate}
+@keyframes stripePulse{from{opacity:.45;transform:scaleX(.84)}to{opacity:1;transform:scaleX(1)}}
+.cta-ribbon{position:relative;overflow:hidden;padding:14px 32px;border-radius:14px;font-weight:900;font-size:16px;letter-spacing:.03em;text-transform:uppercase;color:var(--btn-tx);background:linear-gradient(95deg,var(--ac),var(--ac2));transform:skewX(-6deg);box-shadow:0 12px 30px var(--g1)}
+.cta-ribbon span{display:inline-block;transform:skewX(6deg)}
 </style>
 </head>
 <body>
@@ -226,6 +430,9 @@ html[data-theme=apple-light] .phone{border-color:#1d1d1f}
 "use strict";
 var DATA = __DATA__;
 var SC = DATA.scenes, DUR = DATA.durations, N = SC.length;
+var ASSETS = Array.isArray(DATA.product_assets) ? DATA.product_assets : [];
+var SHOW_COUNTER = DATA.show_counter !== false;
+var SHOW_SUB = DATA.show_subtitle !== false;
 function $(id){return document.getElementById(id);}
 function el(tag, cls, text, parent){var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; if(parent) parent.appendChild(e); return e;}
 function dl(e, ms){e.style.animationDelay = ms+'ms'; return e;}
@@ -382,27 +589,84 @@ B.terminal_code = function(s, root){
   };
 };
 
+B.product_showcase = function(s, root){
+  if(!ASSETS.length){ return B.hero_hook(s, root); }
+  var idx = clamp(parseInt(s.image_index, 10) || 0, 0, ASSETS.length - 1);
+  var asset = ASSETS[idx] || ASSETS[0];
+  var w = el('div','col',null,root);
+  if(s.badge) dl(el('div','pill glow2 pop',s.badge,w),60);
+  if(s.headline) dl(el('h2','h2 fade-up',s.headline,w),140);
+  var stage = el('div','prod-stage',null,w);
+  if(asset.transparent){
+    var fw = dl(el('div','prod-float-wrap pop',null,stage),220);
+    var im = el('img','prod-float',null,fw);
+    im.src = asset.src;
+    im.alt = '';
+  } else {
+    var card = dl(el('div','glass prod-card pop',null,stage),220);
+    var im2 = el('img','prod-img',null,card);
+    im2.src = asset.src;
+    im2.alt = '';
+    el('div','prod-shine',null,card);
+  }
+  if(s.subtext) dl(el('p','sub fade-up',s.subtext,w),420);
+  var its = items(s).filter(function(t){ return t && t !== s.headline && t !== s.subtext; }).slice(0,2);
+  if(its.length){
+    var cp = el('div','chips',null,w);
+    its.forEach(function(t,i){ dl(el('span','chip fade-up',t,cp),580+i*180); });
+  }
+};
+
 B.cta_outro = function(s, root){
+  var style = s.outro_style || 'pulse_ring';
+  var ctaLabel=(s.items&&s.items[0]&&s.items[0].length<=24)?s.items[0]:'Thử ngay';
+  if(style === 'minimal_card'){
+    var card=dl(el('div','glass cta-card pop',null,root),80);
+    el('div','cta-line',null,card);
+    dl(el('div','pill pop',s.badge||'AI MOTION',card),180);
+    dl(el('h1','h1 fade-up',s.headline,card),300);
+    dl(el('div','cta-div fade-up',null,card),440);
+    if(s.subtext) dl(el('p','sub fade-up',s.subtext,card),520);
+    dl(el('div','cta-card-btn pop',ctaLabel+' →',card),720);
+    return;
+  }
+  if(style === 'kinetic_banner'){
+    var kw=el('div','cta-kinetic',null,root);
+    dl(el('div','cta-stripe fade-up',null,kw),60);
+    if(s.badge) dl(el('div','brand fade-up',s.badge,kw),120);
+    var kh=el('h1','h1',null,kw);
+    var words=(s.headline||'').split(/\s+/).filter(Boolean);
+    words.forEach(function(t,i){ var sp=el('span','word'+(i%2===1?' grad':''),t,kh); dl(sp,220+i*85); kh.appendChild(document.createTextNode(' ')); });
+    if(s.subtext) dl(el('p','sub fade-up',s.subtext,kw), 260+words.length*85+100);
+    var rib=dl(el('div','cta-ribbon pop',null,kw), 360+words.length*85+160);
+    el('span',null,ctaLabel,rib);
+    el('div','prod-shine',null,rib);
+    dl(el('div','cta-stripe fade-up',null,kw), 440+words.length*85+160);
+    return;
+  }
   var w=el('div','cta',null,root);
   el('div','ring',null,w); el('div','ring r2',null,w); el('div','ring r3',null,w);
   dl(el('div','brand fade-up',s.badge||'AI MOTION',w),50);
-  var h=dl(el('h1','h1 grad pop',s.headline,w),200);
+  dl(el('h1','h1 grad pop',s.headline,w),200);
   if(s.subtext) dl(el('p','sub fade-up',s.subtext,w),500);
-  var ctaLabel=(s.items&&s.items[0]&&s.items[0].length<=24)?s.items[0]:'Thử ngay';
   dl(el('div','ctabtn pop',ctaLabel,w),800);
 };
 
 var cur=-1, ups=null, rootEl=null, starts=[], total=0, running=false, t0=0;
 (function(){var a=0; DUR.forEach(function(d){starts.push(a); a+=d;}); total=a;})();
-$('badge').textContent=pad(1)+' / '+pad(N);
+if(!SHOW_COUNTER){ $('badge').style.display='none'; }
+else { $('badge').textContent=pad(1)+' / '+pad(N); }
+if(!SHOW_SUB){ $('subtitle').style.display='none'; $('scene').classList.add('no-sub'); }
 
 function showScene(i){
   var host=$('scene'); host.innerHTML='';
   var s=SC[i]; rootEl=el('div','scene-root',null,host);
   var fn=B[s.layout]||B.hero_hook;
   try{ ups=fn(s,rootEl)||null; }catch(e){ ups=null; }
-  $('badge').textContent=pad(i+1)+' / '+pad(N);
-  var sub=$('subtitle'); sub.textContent=s.voice||''; sub.classList.remove('sw'); void sub.offsetWidth; sub.classList.add('sw');
+  if(SHOW_COUNTER){ $('badge').textContent=pad(i+1)+' / '+pad(N); }
+  if(SHOW_SUB){
+    var sub=$('subtitle'); sub.textContent=s.voice||''; sub.classList.remove('sw'); void sub.offsetWidth; sub.classList.add('sw');
+  }
   cur=i;
 }
 function frame(){

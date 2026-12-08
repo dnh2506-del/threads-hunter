@@ -1,4 +1,4 @@
-"""AI Web-Motion Studio (Chặng 1): AI đạo diễn -> TTS 6 persona -> HTML motion -> Playwright Video -> FFmpeg.
+"""AI Web-Motion Studio v2: AI đạo diễn (3-12 cảnh) -> TTS 6 persona -> HTML motion (9 layout) -> Playwright Video -> FFmpeg.
 
 Các hàm đồng bộ (blocking) phải được gọi qua asyncio.to_thread để không làm treo Uvicorn Event Loop.
 """
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import io
 import ipaddress
 import json
 import os
@@ -26,16 +27,21 @@ from urllib.parse import urlparse
 
 import requests
 from dotenv import load_dotenv
+from PIL import Image, ImageOps
 
 from core.motion_templates import (
     DEFAULT_THEME,
     DEVICE_SCALE,
     LAYOUT_LABELS,
     LAYOUTS,
+    OUTRO_STYLES,
+    STANDARD_LAYOUTS,
     THEMES,
+    UPLOADS_DIR,
     VIEWPORT_H,
     VIEWPORT_W,
     build_timeline_html,
+    sanitize_custom_colors,
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -44,8 +50,12 @@ VIDEOS_DIR = BASE_DIR / "static" / "videos"
 SCENE_GAP_SEC = 0.25
 MAX_INPUT_CHARS = 3000
 MAX_URL_CONTEXT_CHARS = 1500
-MIN_SCENES, MAX_SCENES = 4, 5
-REVISE_MAX_SCENES = 6
+MIN_SCENES, MAX_SCENES = 3, 12
+REVISE_MIN_SCENES, REVISE_MAX_SCENES = 3, 12
+MAX_PRODUCT_IMAGES = 3
+MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_PRODUCT_IMAGE_DIM = 900
+ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
 # ---------------------------------------------------------------- Persona giọng đọc
 PERSONAS: dict[str, dict[str, str]] = {
@@ -258,7 +268,10 @@ def record_timeline(html_path: Path, temp_dir: Path, total_ms: int) -> tuple[Pat
                 record_video_dir=str(temp_dir),
                 record_video_size={"width": 720, "height": 1280},
             )
+            timeout_ms = max(120000, int(total_ms) + 30000)
+            context.set_default_timeout(timeout_ms)
             page = context.new_page()
+            page.set_default_timeout(timeout_ms)
             page.goto(html_path.resolve().as_uri(), wait_until="load")
             page.wait_for_function("window.__ready === true", timeout=15000)
             page.evaluate("document.fonts.ready.then(() => true)")
@@ -437,9 +450,92 @@ def fetch_url_context(url: str) -> str:
     return "\n".join(parts)[:MAX_URL_CONTEXT_CHARS]
 
 
+# ---------------------------------------------------------------- Ảnh sản phẩm (static/uploads/)
+def safe_upload_path(filename: str) -> Path | None:
+    raw = str(filename or "").strip()
+    name = os.path.basename(raw)
+    if not name or name != raw or not name.startswith("prod_"):
+        return None
+    if Path(name).suffix.lower() not in ALLOWED_IMAGE_EXTS:
+        return None
+    path = UPLOADS_DIR / name
+    return path if path.is_file() else None
+
+
+def sanitize_product_images(filenames: Any) -> list[str]:
+    if not isinstance(filenames, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in filenames:
+        name = os.path.basename(str(item or "").strip())
+        if not name or name in seen:
+            continue
+        if safe_upload_path(name):
+            out.append(name)
+            seen.add(name)
+            if len(out) >= MAX_PRODUCT_IMAGES:
+                break
+    return out
+
+
+def save_product_image(file_bytes: bytes, original_filename: str) -> str:
+    """Kiểm tra định dạng/dung lượng (<=5MB), resize cạnh dài <=900px, giữ kênh RGBA nếu PNG/WEBP trong suốt."""
+    if not file_bytes:
+        raise ValueError("File ảnh rỗng.")
+    if len(file_bytes) > MAX_PRODUCT_IMAGE_BYTES:
+        raise ValueError("Ảnh vượt quá giới hạn 5 MB mỗi tệp.")
+    ext = Path(os.path.basename(original_filename or "")).suffix.lower()
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise ValueError("Chỉ hỗ trợ ảnh định dạng .png, .jpg, .jpeg, .webp.")
+
+    try:
+        with Image.open(io.BytesIO(file_bytes)) as raw_im:
+            fmt = (raw_im.format or "").upper()
+            if fmt not in ("PNG", "JPEG", "WEBP"):
+                raise ValueError("Nội dung tệp không phải ảnh PNG/JPG/WEBP hợp lệ.")
+            im = ImageOps.exif_transpose(raw_im)
+            im.load()
+    except ValueError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("Không đọc được file ảnh sản phẩm.") from exc
+
+    has_alpha = im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info)
+    if max(im.size) > MAX_PRODUCT_IMAGE_DIM:
+        im.thumbnail((MAX_PRODUCT_IMAGE_DIM, MAX_PRODUCT_IMAGE_DIM), Image.Resampling.LANCZOS)
+
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    uid = uuid.uuid4().hex[:12]
+
+    if has_alpha or fmt == "PNG":
+        out_name = f"prod_{uid}.png"
+        out_path = UPLOADS_DIR / out_name
+        save_im = im.convert("RGBA") if has_alpha else im.convert("RGB")
+        save_im.save(out_path, format="PNG", optimize=True)
+        return out_name
+
+    out_name = f"prod_{uid}.jpg"
+    out_path = UPLOADS_DIR / out_name
+    im.convert("RGB").save(out_path, format="JPEG", quality=88, optimize=True)
+    return out_name
+
+
 # ---------------------------------------------------------------- Chuẩn hóa storyboard
 def _words(text: str, n: int) -> str:
     return " ".join(clean_for_display(text, 400).split()[:n])
+
+
+def _parse_bool(val: Any, default: bool = True) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, str):
+        low = val.strip().lower()
+        if low in ("false", "0", "no", "off"):
+            return False
+        if low in ("true", "1", "yes", "on"):
+            return True
+    return default
 
 
 def normalize_storyboard(
@@ -448,6 +544,11 @@ def normalize_storyboard(
     max_scenes: int = MAX_SCENES,
     min_scenes: int = MIN_SCENES,
     fallback_theme: str = DEFAULT_THEME,
+    product_images: list[str] | None = None,
+    default_show_counter: bool = True,
+    default_show_subtitle: bool = True,
+    default_custom_colors: dict[str, str] | None = None,
+    ensure_product_scene: bool = False,
 ) -> dict[str, Any]:
     raw_scenes = data.get("scenes")
     if not isinstance(raw_scenes, list):
@@ -456,12 +557,20 @@ def normalize_storyboard(
     if _CJK_RE.search(blob):
         raise ValueError("Storyboard lẫn chữ Hán.")
 
+    valid_images = sanitize_product_images(
+        product_images if product_images is not None else data.get("product_images")
+    )
+    allowed_layouts = LAYOUTS if valid_images else STANDARD_LAYOUTS
+    top_outro = str(data.get("outro_style") or "").strip().lower()
+    if top_outro not in OUTRO_STYLES:
+        top_outro = ""
+
     scenes: list[dict[str, Any]] = []
     for raw in raw_scenes:
         if not isinstance(raw, dict):
             continue
         headline = _words(raw.get("headline"), 10)
-        voice = _words(raw.get("voice"), 30)
+        voice = _words(raw.get("voice"), 35)
         subtext = _words(raw.get("subtext"), 16)
         if not (voice or headline):
             continue
@@ -474,8 +583,22 @@ def normalize_storyboard(
             if len(items) < 2 and filler and filler not in items:
                 items.append(filler)
         layout = str(raw.get("layout") or "")
-        scenes.append({
-            "layout": layout if layout in LAYOUTS else "",
+        if layout not in allowed_layouts:
+            layout = ""
+        sc_outro = str(raw.get("outro_style") or "").strip().lower()
+        if sc_outro not in OUTRO_STYLES:
+            sc_outro = top_outro
+        try:
+            img_idx = int(raw.get("image_index", 0))
+        except (TypeError, ValueError):
+            img_idx = 0
+        if valid_images:
+            img_idx = max(0, min(len(valid_images) - 1, img_idx))
+        else:
+            img_idx = 0
+
+        sc_obj: dict[str, Any] = {
+            "layout": layout,
             "voice": voice,
             "headline": headline,
             "subtext": subtext,
@@ -483,25 +606,49 @@ def normalize_storyboard(
             "items": items,
             "metric_value": clean_for_display(str(raw.get("metric_value") or ""), 12),
             "metric_label": _words(raw.get("metric_label"), 7),
-        })
+        }
+        if layout == "product_showcase" and valid_images:
+            sc_obj["image_index"] = img_idx
+        if sc_outro:
+            sc_obj["outro_style"] = sc_outro
+        scenes.append(sc_obj)
+
     scenes = scenes[:max_scenes]
     if len(scenes) < min_scenes:
         raise ValueError(f"AI trả về ít hơn {min_scenes} cảnh.")
+
+    # Khi tạo mới có ảnh sản phẩm đính kèm mà AI chưa bố trí product_showcase, tự chèn vào cảnh 2.
+    if ensure_product_scene and valid_images and not any(sc["layout"] == "product_showcase" for sc in scenes):
+        target_idx = 1 if len(scenes) >= 3 else 0
+        scenes[target_idx]["layout"] = "product_showcase"
+        scenes[target_idx]["image_index"] = 0
+
+    title = _words(data.get("title"), 12) or scenes[0]["headline"]
 
     # Layout đa dạng, không lặp 2 cảnh liền nhau.
     for i, sc in enumerate(scenes):
         prev = scenes[i - 1]["layout"] if i else None
         used = {s["layout"] for s in scenes[:i]}
         if not sc["layout"] or sc["layout"] == prev:
-            pool = [l for l in LAYOUTS if l != prev and l not in used] or [l for l in LAYOUTS if l != prev]
+            pool = [l for l in STANDARD_LAYOUTS if l != prev and l not in used] or [l for l in STANDARD_LAYOUTS if l != prev]
             sc["layout"] = pool[i % len(pool)]
         if sc["layout"] == "stats_counter" and not re.search(r"\d", sc["metric_value"]):
             sc["metric_value"] = "100%"
+        if sc["layout"] == "product_showcase" and valid_images:
+            sc["image_index"] = max(0, min(len(valid_images) - 1, int(sc.get("image_index", 0))))
+        if sc["layout"] == "cta_outro":
+            if sc.get("outro_style") not in OUTRO_STYLES:
+                seed = sum(ord(ch) for ch in (title + sc["headline"]))
+                sc["outro_style"] = OUTRO_STYLES[seed % len(OUTRO_STYLES)]
+        else:
+            sc.pop("outro_style", None)
         sc["id"] = i + 1
+
     # Cảnh liền kề (sau khi sửa) vẫn phải khác nhau.
     for i in range(1, len(scenes)):
         if scenes[i]["layout"] == scenes[i - 1]["layout"]:
-            scenes[i]["layout"] = next(l for l in LAYOUTS if l != scenes[i - 1]["layout"] and (i + 1 >= len(scenes) or l != scenes[i + 1]["layout"]))
+            nxt = scenes[i + 1]["layout"] if i + 1 < len(scenes) else None
+            scenes[i]["layout"] = next(l for l in STANDARD_LAYOUTS if l != scenes[i - 1]["layout"] and l != nxt)
 
     ai_theme = normalize_theme(str(data.get("theme") or ""))
     if theme_override in THEMES:
@@ -510,33 +657,67 @@ def normalize_storyboard(
         theme = ai_theme
     else:
         theme = fallback_theme if fallback_theme in THEMES else DEFAULT_THEME
-    title = _words(data.get("title"), 12) or scenes[0]["headline"]
-    return {"title": title, "theme": theme, "scenes": scenes}
+
+    show_counter = _parse_bool(data.get("show_counter"), default_show_counter)
+    show_subtitle = _parse_bool(data.get("show_subtitle"), default_show_subtitle)
+    if "custom_colors" in data:
+        custom_colors = sanitize_custom_colors(data.get("custom_colors"))
+    else:
+        custom_colors = sanitize_custom_colors(default_custom_colors)
+
+    result: dict[str, Any] = {
+        "title": title,
+        "theme": theme,
+        "show_counter": show_counter,
+        "show_subtitle": show_subtitle,
+        "scenes": scenes,
+    }
+    if custom_colors:
+        result["custom_colors"] = custom_colors
+    if valid_images:
+        result["product_images"] = valid_images
+    return result
 
 
-def fallback_storyboard(text: str, theme: str | None) -> dict[str, Any]:
+def fallback_storyboard(
+    text: str,
+    theme: str | None,
+    product_images: list[str] | None = None,
+) -> dict[str, Any]:
     """Kịch bản dựng cục bộ (không AI): chia văn bản thành 4 cảnh theo layout xoay vòng."""
     clean = clean_for_display(text, MAX_INPUT_CHARS)
     sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean) if s.strip()] or [clean or "Video giới thiệu"]
     while len(sents) < 4:
         sents.append(sents[-1])
+    valid_images = sanitize_product_images(product_images)
     n = 4
     step = len(sents) / n
     picks = [sents[int(i * step)] for i in range(n)]
-    order = ["hero_hook", "social_cards", "phone_mockup", "cta_outro"]
+    order = (
+        ["hero_hook", "product_showcase", "phone_mockup", "cta_outro"]
+        if valid_images
+        else ["hero_hook", "social_cards", "phone_mockup", "cta_outro"]
+    )
     scenes = []
     for i, p in enumerate(picks):
-        scenes.append({
+        sc: dict[str, Any] = {
             "layout": order[i],
             "voice": _words(p, 28),
             "headline": _words(p, 8),
             "subtext": "",
-            "badge": ["Mới", "Nổi bật", "Tiện lợi", "Thử ngay"][i],
+            "badge": ["Mới", "Sản phẩm" if valid_images else "Nổi bật", "Tiện lợi", "Thử ngay"][i],
             "items": [_words(p, 8), _words(sents[(i + 1) % len(sents)], 8)],
             "metric_value": "",
             "metric_label": "",
-        })
-    return normalize_storyboard({"title": scenes[0]["headline"], "scenes": scenes}, theme)
+        }
+        if order[i] == "product_showcase":
+            sc["image_index"] = 0
+        scenes.append(sc)
+    return normalize_storyboard(
+        {"title": scenes[0]["headline"], "scenes": scenes},
+        theme,
+        product_images=valid_images,
+    )
 
 
 # ---------------------------------------------------------------- AI Đạo diễn (Gemini -> Groq -> OpenRouter)
@@ -544,36 +725,56 @@ _SCHEMA_HELP = f"""Trả về DUY NHẤT một JSON thuần (không markdown, kh
 {{
   "title": "tiêu đề video ngắn",
   "theme": "một trong: {', '.join(THEMES)}",
+  "show_counter": true,
+  "show_subtitle": true,
+  "custom_colors": null,
   "scenes": [
     {{
       "id": 1,
       "layout": "một trong: {', '.join(LAYOUTS)}",
-      "voice": "lời thoại 10-18 từ tiếng Việt tự nhiên, không hashtag, không link",
+      "voice": "lời thoại 15-20 từ tiếng Việt tự nhiên (~4-5 giây), không hashtag, không link",
       "headline": "tối đa 10 từ",
       "subtext": "tối đa 16 từ",
       "badge": "nhãn ngắn 1-3 từ",
       "items": ["2-3 ý ngắn dưới 10 từ"],
       "metric_value": "con số nổi bật vd 85% hoặc 3x hoặc 10K",
-      "metric_label": "mô tả con số, dưới 6 từ"
+      "metric_label": "mô tả con số, dưới 6 từ",
+      "outro_style": "chỉ dùng cho layout cta_outro: pulse_ring | minimal_card | kinetic_banner",
+      "image_index": 0
     }}
   ]
 }}
-Ý nghĩa layout: hero_hook (mở đầu gây chú ý), search_typing (headline là câu tìm kiếm tự gõ), social_cards (items là 2-3 bài đăng/bình luận), stats_counter (số chạy đếm + biểu đồ), before_after (items[0]=trước/vấn đề, items[1]=sau/giải pháp), phone_mockup (items là thông báo điện thoại), terminal_code (items là dòng log thành công), cta_outro (kêu gọi hành động, đặt cuối)."""
+Quy tắc trường bổ sung:
+- "show_counter": true (mặc định hiển thị số thứ tự cảnh 01 / 05 góc trên phải; đặt false nếu người dùng yêu cầu bỏ/ẩn số trang).
+- "show_subtitle": true (mặc định hiển thị hộp phụ đề đáy; đặt false nếu người dùng yêu cầu tắt/bỏ phụ đề).
+- "custom_colors": null nếu dùng màu theme chuẩn; nếu người dùng làm video cho thương hiệu có bảng màu đặc trưng (vd nước tăng lực Monster -> {{"bg": "#050505", "accent1": "#95D600", "accent2": "#22c55e"}}), điền object {{"bg": "#...", "accent1": "#...", "accent2": "#..."}} với mã hex hợp lệ.
+- "outro_style" (cho cảnh cta_outro): linh hoạt luân phiên 3 kiểu: "pulse_ring" (vòng tròn năng lượng), "minimal_card" (thẻ kính tối giản sang trọng), "kinetic_banner" (biểu ngữ chữ động nổi bật).
+Ý nghĩa layout: hero_hook (mở đầu gây chú ý), search_typing (headline là câu tìm kiếm tự gõ), social_cards (items là 2-3 bài đăng/bình luận), stats_counter (số chạy đếm + biểu đồ), before_after (items[0]=trước/vấn đề, items[1]=sau/giải pháp), phone_mockup (items là thông báo điện thoại), terminal_code (items là dòng log thành công), product_showcase (trình diễn ảnh sản phẩm thật kèm image_index 0..2 — CHỈ dùng khi có ảnh sản phẩm đính kèm), cta_outro (kêu gọi hành động, đặt cuối)."""
 
-_CREATE_PROMPT = """Bạn là đạo diễn video hoạt họa UI ngắn (TikTok/Reels) tiếng Việt. Hãy dựng storyboard {lo}-{hi} cảnh, mỗi cảnh một layout KHÁC với cảnh liền trước, cảnh đầu nên là hero_hook và cảnh cuối là cta_outro.
+_CREATE_PROMPT = """Bạn là đạo diễn video hoạt họa UI ngắn (TikTok/Reels) tiếng Việt.
+Hãy dựng storyboard từ {lo} đến {hi} cảnh (mặc định 4-5 cảnh ~20 giây nếu người dùng không nêu thời lượng). Nếu người dùng yêu cầu độ dài cụ thể (vd "làm dài 45 giây", "ngắn 15 giây", "1 phút"...), tự quy đổi số cảnh (~4-5 giây/cảnh, 15-20 từ thoại/cảnh) sao cho tổng thời lượng khớp sát yêu cầu.
+Mỗi cảnh dùng một layout KHÁC với cảnh liền trước; cảnh đầu nên là hero_hook và cảnh cuối là cta_outro (chọn outro_style đa dạng phù hợp sắc thái nội dung).
 {theme_hint}
+{product_hint}
 Nội dung gốc:
 \"\"\"{content}\"\"\"
 {url_block}
 {schema}"""
 
-_REVISE_PROMPT = """Bạn là đạo diễn video hoạt họa UI. Dưới đây là storyboard hiện tại (JSON) và góp ý của người dùng. Chỉ sửa những phần người dùng yêu cầu (đổi layout, đổi màu/phong cách theme, sửa câu thoại, xóa hoặc thêm cảnh); giữ nguyên các cảnh còn lại. Kết quả có 2-{hi} cảnh, không có 2 cảnh liền nhau cùng layout.
+_REVISE_PROMPT = """Bạn là đạo diễn video hoạt họa UI. Dưới đây là storyboard hiện tại (JSON) và góp ý của người dùng. Chỉ sửa những phần người dùng yêu cầu (đổi layout, đổi màu/phong cách theme, đổi custom_colors, bật/tắt show_counter hoặc show_subtitle, đổi outro_style, sửa câu thoại, thay đổi thời lượng/thêm hoặc bớt cảnh); giữ nguyên các cảnh và thiết lập còn lại.
+Kết quả có từ {lo} đến {hi} cảnh, không có 2 cảnh liền nhau cùng layout. Nếu người dùng yêu cầu đổi thời lượng cụ thể (vd "kéo dài thành 45 giây", "rút gọn 15 giây"), quy đổi ~4-5 giây/cảnh (15-20 từ thoại/cảnh).
+Cờ điều khiển quan trọng:
+- Nếu góp ý bảo "bỏ số trang", "ẩn số cảnh", "tắt 01/05" -> đặt "show_counter": false (ngược lại "hiện số trang" -> true).
+- Nếu góp ý bảo "tắt phụ đề", "bỏ phụ đề", "ẩn chữ dưới đáy" -> đặt "show_subtitle": false (ngược lại "bật phụ đề" -> true).
+- Nếu góp ý đổi kiểu màn kết -> đổi "outro_style" của cảnh cta_outro sang một trong: "pulse_ring", "minimal_card", "kinetic_banner".
+- Nếu góp ý đổi màu thương hiệu cụ thể -> cập nhật "custom_colors": {{"bg":"#...","accent1":"#...","accent2":"#..."}}; nếu đổi sang 1 trong 4 theme chuẩn mà không cần màu riêng -> đặt "custom_colors": null; nếu không nhắc tới màu sắc -> giữ nguyên custom_colors cũ.
 4 mã theme hợp lệ (chỉ dùng chính xác 1 trong 4 mã này cho trường "theme"):
 - "linear-dark": nền đen tối giản ánh sáng xanh/tím (Linear Dark)
 - "cyber-neon": nền tối tím/cyan neon nổi bật (Cyber Neon)
 - "apple-light": nền sáng trắng tối giản kiểu Apple (Apple Light)
 - "sunset-glow": nền tối ánh cam/hồng hoàng hôn điện ảnh (Sunset Glow)
 {theme_hint}
+{product_hint}
 Storyboard hiện tại:
 {storyboard}
 
@@ -598,7 +799,7 @@ def _parse_json_obj(raw: str) -> dict[str, Any]:
 
 
 def _post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
-    resp = requests.post(url, json=payload, headers=headers, timeout=(3, 10))
+    resp = requests.post(url, json=payload, headers=headers, timeout=(5, 30))
     resp.raise_for_status()
     return resp.json()
 
@@ -609,6 +810,11 @@ def _call_ai_chain(
     max_scenes: int,
     min_scenes: int,
     fallback_theme: str = DEFAULT_THEME,
+    product_images: list[str] | None = None,
+    default_show_counter: bool = True,
+    default_show_subtitle: bool = True,
+    default_custom_colors: dict[str, str] | None = None,
+    ensure_product_scene: bool = False,
 ) -> tuple[dict[str, Any], str]:
     """Gemini Flash hiện hành (theo document_ai/web_auditor) -> Groq llama-3.3-70b-versatile -> openrouter/free."""
     load_dotenv(override=True)
@@ -621,7 +827,21 @@ def _call_ai_chain(
         return not key or "your_" in key.lower()
 
     def finish(text: str, model: str) -> tuple[dict[str, Any], str]:
-        return normalize_storyboard(_parse_json_obj(text), theme_override, max_scenes, min_scenes, fallback_theme), model
+        return (
+            normalize_storyboard(
+                _parse_json_obj(text),
+                theme_override=theme_override,
+                max_scenes=max_scenes,
+                min_scenes=min_scenes,
+                fallback_theme=fallback_theme,
+                product_images=product_images,
+                default_show_counter=default_show_counter,
+                default_show_subtitle=default_show_subtitle,
+                default_custom_colors=default_custom_colors,
+                ensure_product_scene=ensure_product_scene,
+            ),
+            model,
+        )
 
     if not bad(gemini_key):
         for model in ("gemini-4-hydrogen", "gemini-3.6-flash"):
@@ -664,12 +884,32 @@ def _call_ai_chain(
 
 
 def _theme_hint(theme: str | None) -> str:
-    return f'Bắt buộc dùng theme "{theme}".' if theme else "Chọn theme phù hợp nội dung."
+    if theme:
+        return (
+            f'Dùng theme nền "{theme}" (nếu nội dung nói về một thương hiệu có màu sắc đặc trưng như Monster/Coca/Shopee..., '
+            'có thể bổ sung "custom_colors" phù hợp; nếu không, đặt "custom_colors": null).'
+        )
+    return "Chọn theme phù hợp nội dung (hoặc điền custom_colors nếu là thương hiệu có bộ màu đặc trưng)."
 
 
-def generate_storyboard_with_ai(content: str, theme: str | None) -> tuple[dict[str, Any], str]:
-    """Đọc URL (nếu có) rồi nhờ AI viết storyboard. Gọi trong asyncio.to_thread."""
+def _product_hint(count: int) -> str:
+    if count > 0:
+        max_idx = count - 1
+        return (
+            f"Người dùng đã đính kèm {count} ảnh sản phẩm thật (chỉ số image_index hợp lệ từ 0 đến {max_idx}). "
+            f'Hãy tự động bố trí 1-2 cảnh dùng layout "product_showcase" kèm trường "image_index" (0..{max_idx}) để khoe ảnh sản phẩm thật.'
+        )
+    return 'Không có ảnh sản phẩm đính kèm: tuyệt đối KHÔNG dùng layout "product_showcase".'
+
+
+def generate_storyboard_with_ai(
+    content: str,
+    theme: str | None,
+    product_images: list[str] | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Đọc URL (nếu có) rồi nhờ AI viết storyboard. Không bao giờ gửi Base64 ảnh vào LLM."""
     content = (content or "")[:MAX_INPUT_CHARS]
+    valid_images = sanitize_product_images(product_images)
     url = extract_url(content)
     url_block = ""
     if url:
@@ -680,33 +920,72 @@ def generate_storyboard_with_ai(content: str, theme: str | None) -> tuple[dict[s
         except Exception:  # noqa: BLE001
             url_block = ""
     prompt = _CREATE_PROMPT.format(
-        lo=MIN_SCENES, hi=MAX_SCENES, theme_hint=_theme_hint(theme),
-        content=_URL_RE.sub(" ", content).strip() or (url or ""), url_block=url_block, schema=_SCHEMA_HELP,
+        lo=MIN_SCENES,
+        hi=MAX_SCENES,
+        theme_hint=_theme_hint(theme),
+        product_hint=_product_hint(len(valid_images)),
+        content=_URL_RE.sub(" ", content).strip() or (url or ""),
+        url_block=url_block,
+        schema=_SCHEMA_HELP,
     )
-    return _call_ai_chain(prompt, theme, MAX_SCENES, MIN_SCENES)
+    return _call_ai_chain(
+        prompt,
+        theme_override=theme,
+        max_scenes=MAX_SCENES,
+        min_scenes=MIN_SCENES,
+        product_images=valid_images,
+        ensure_product_scene=True,
+    )
 
 
-def revise_storyboard_with_ai(old: dict[str, Any], instruction: str, theme: str | None = None) -> tuple[dict[str, Any], str]:
+def revise_storyboard_with_ai(
+    old: dict[str, Any],
+    instruction: str,
+    theme: str | None = None,
+) -> tuple[dict[str, Any], str]:
     old_theme = normalize_theme(str(old.get("theme") or "")) or DEFAULT_THEME
     req_theme = normalize_theme(theme)
+    old_images = sanitize_product_images(old.get("product_images"))
+    old_show_counter = _parse_bool(old.get("show_counter"), True)
+    old_show_subtitle = _parse_bool(old.get("show_subtitle"), True)
+    old_custom_colors = sanitize_custom_colors(old.get("custom_colors"))
+
     if req_theme and req_theme != old_theme:
         theme_hint = (
             f'Người dùng đang chọn phong cách "{req_theme}" trên giao diện; '
-            "tuy nhiên nếu góp ý bên dưới yêu cầu một phong cách/màu khác thì BẮT BUỘC ưu tiên đổi trường \"theme\" theo góp ý."
+            'tuy nhiên nếu góp ý bên dưới yêu cầu một phong cách/màu khác thì BẮT BUỘC ưu tiên đổi trường "theme" (và "custom_colors" nếu là màu thương hiệu) theo góp ý.'
         )
         fallback = req_theme
     else:
         theme_hint = (
             "Nếu góp ý yêu cầu đổi màu sắc hoặc phong cách (ví dụ Sunset Glow, Apple Light, Cyber Neon, Linear Dark, tông cam/hồng/tím/sáng/tối...), "
-            f'BẮT BUỘC cập nhật trường "theme" sang đúng mã tương ứng. Nếu góp ý không nhắc tới phong cách/màu sắc, giữ nguyên theme "{old_theme}".'
+            f'BẮT BUỘC cập nhật trường "theme" (và "custom_colors" nếu đổi màu thương hiệu). Nếu góp ý không nhắc tới phong cách/màu sắc, giữ nguyên theme "{old_theme}".'
         )
         fallback = old_theme
+
+    # Không đưa đường dẫn/dữ liệu ảnh vào JSON prompt LLM — chỉ báo số lượng ảnh hợp lệ.
+    board_for_llm = {k: v for k, v in old.items() if k != "product_images"}
     prompt = _REVISE_PROMPT.format(
-        hi=REVISE_MAX_SCENES, theme_hint=theme_hint,
-        storyboard=json.dumps(old, ensure_ascii=False), instruction=instruction[:1200], schema=_SCHEMA_HELP,
+        lo=REVISE_MIN_SCENES,
+        hi=REVISE_MAX_SCENES,
+        theme_hint=theme_hint,
+        product_hint=_product_hint(len(old_images)),
+        storyboard=json.dumps(board_for_llm, ensure_ascii=False),
+        instruction=instruction[:1200],
+        schema=_SCHEMA_HELP,
     )
     # Không truyền theme_override để ưu tiên tuyệt đối theme mới AI trả về từ góp ý.
-    return _call_ai_chain(prompt, None, REVISE_MAX_SCENES, 2, fallback_theme=fallback)
+    return _call_ai_chain(
+        prompt,
+        theme_override=None,
+        max_scenes=REVISE_MAX_SCENES,
+        min_scenes=REVISE_MIN_SCENES,
+        fallback_theme=fallback,
+        product_images=old_images,
+        default_show_counter=old_show_counter,
+        default_show_subtitle=old_show_subtitle,
+        default_custom_colors=old_custom_colors,
+    )
 
 
 def scene_summary(storyboard: dict[str, Any]) -> str:
@@ -714,12 +993,11 @@ def scene_summary(storyboard: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------- Dọn dẹp / an toàn đường dẫn
-def clear_video_files() -> int:
-    """Xóa mọi file trong static/videos/ (giữ thư mục gốc và .gitkeep, bỏ qua file đang bị khóa)."""
+def _clear_dir_contents(directory: Path) -> int:
     removed = 0
-    if not VIDEOS_DIR.exists():
+    if not directory.exists():
         return 0
-    for item in VIDEOS_DIR.iterdir():
+    for item in directory.iterdir():
         if item.name == ".gitkeep":
             continue
         try:
@@ -732,6 +1010,13 @@ def clear_video_files() -> int:
             pass
         except OSError:
             pass
+    return removed
+
+
+def clear_video_files() -> int:
+    """Xóa mọi file trong static/videos/ và static/uploads/ (giữ thư mục gốc và .gitkeep, an toàn Windows)."""
+    removed = _clear_dir_contents(VIDEOS_DIR)
+    _clear_dir_contents(UPLOADS_DIR)
     return removed
 
 

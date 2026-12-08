@@ -31,7 +31,15 @@ from platforms.web_auditor import (
     clear_audit_files,
     run_visual_review,
 )
-from core.video_maker import VIDEOS_DIR, clear_video_files, safe_video_path, scene_summary
+from core.video_maker import (
+    MAX_PRODUCT_IMAGES,
+    UPLOADS_DIR,
+    VIDEOS_DIR,
+    clear_video_files,
+    safe_video_path,
+    save_product_image,
+    scene_summary,
+)
 from platforms.video_studio import create_video, parse_storyboard, revise_video
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -44,6 +52,7 @@ app = FastAPI(title="Threads Hunter • AI Command Center")
 AUDITS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static/audits", StaticFiles(directory=str(AUDITS_DIR)), name="audits")
 VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static/videos", StaticFiles(directory=str(VIDEOS_DIR)), name="videos")
 
 _audit_lock = threading.Lock()
@@ -620,6 +629,7 @@ class VideoRequest(BaseModel):
     use_ai: bool = False
     voice: str = Field("nu_ke_chuyen", max_length=40)
     theme: str = Field("", max_length=24)
+    product_images: list[str] = Field(default_factory=list, max_length=3)
 
 
 class VideoReviseRequest(BaseModel):
@@ -651,6 +661,35 @@ def _serialize_video(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+@app.post("/api/video/upload-images")
+async def api_video_upload_images(files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    if not files:
+        raise HTTPException(status_code=400, detail="Chưa chọn ảnh sản phẩm nào.")
+    if len(files) > MAX_PRODUCT_IMAGES:
+        raise HTTPException(status_code=400, detail=f"Chỉ cho phép đính kèm tối đa {MAX_PRODUCT_IMAGES} ảnh sản phẩm.")
+    saved: list[str] = []
+    try:
+        for f in files:
+            raw = await f.read()
+            name = await asyncio.to_thread(save_product_image, raw, f.filename or "product.png")
+            saved.append(name)
+        return {"images": saved}
+    except ValueError as exc:
+        for name in saved:
+            try:
+                (UPLOADS_DIR / name).unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        for name in saved:
+            try:
+                (UPLOADS_DIR / name).unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise HTTPException(status_code=500, detail=f"Tải ảnh sản phẩm thất bại: {exc}") from exc
+
+
 @app.post("/api/video/generate")
 async def api_video_generate(req: VideoRequest) -> dict[str, Any]:
     global _video_running
@@ -659,7 +698,7 @@ async def api_video_generate(req: VideoRequest) -> dict[str, Any]:
             raise HTTPException(status_code=409, detail="Đang có một video đang được dựng, vui lòng đợi hoàn tất.")
         _video_running = True
     try:
-        result = await create_video(req.content, req.use_ai, req.voice, req.theme)
+        result = await create_video(req.content, req.use_ai, req.voice, req.theme, req.product_images)
         with Storage() as storage:
             row_id = storage.save_video(result)
             row = storage.get_video(row_id)

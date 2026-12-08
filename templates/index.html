@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Threads Hunter • AI Command Center</title>
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%2309090b' stroke='%23ffffff' stroke-opacity='0.18' stroke-width='1.2'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23fafafa' stroke-opacity='0.22' stroke-width='1.2'/%3E%3Ccircle cx='16' cy='16' r='5.2' fill='none' stroke='%23fafafa' stroke-opacity='0.45' stroke-width='1.2'/%3E%3Cpath d='M16 16 L23.5 9.5' stroke='%23fafafa' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='23.5' cy='9.5' r='1.7' fill='%23fafafa'/%3E%3Ccircle cx='16' cy='16' r='1.8' fill='%23fafafa'/%3E%3C/svg%3E">
@@ -15,8 +15,10 @@
     tailwind.config = { theme: { extend: { fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"] } } } };
   </script>
   <style>
-    html, body { overflow-x: clip; max-width: 100%; }
+    :root, html { color-scheme: dark; }
+    html, body { overflow-x: clip; max-width: 100%; overscroll-behavior-y: none; }
     html, body, button, a, input, select, textarea { touch-action: manipulation; }
+    .mob-tabs, .mob-tabs button { touch-action: pan-x; }
     body { font-family: "Inter", ui-sans-serif, system-ui, "Segoe UI", sans-serif; background: #09090b; color: #e4e4e7; -webkit-font-smoothing: antialiased; }
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -55,13 +57,17 @@
     .clamp-6 { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 8px; } ::-webkit-scrollbar-track { background: #09090b; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    @media (min-width: 1024px) { main { scrollbar-gutter: stable; } }
   </style>
 </head>
 <body class="min-h-screen">
   <div class="min-h-screen flex flex-col lg:flex-row lg:h-screen lg:overflow-hidden">
-    <!-- Mobile Sticky Header -->
-    <header class="lg:hidden sticky top-0 z-40 bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-800/80 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
+    <!-- Mobile Fixed Header -->
+    <header class="lg:hidden fixed top-0 inset-x-0 z-40 bg-[#09090b] border-b border-zinc-800/80 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
       <div class="flex items-center justify-between gap-2 px-4 pb-2.5">
         <div class="flex items-center gap-2 text-sm font-semibold text-zinc-50 min-w-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-5 h-5 shrink-0" aria-hidden="true">
@@ -75,7 +81,7 @@
           <span class="truncate">Threads Hunter</span>
         </div>
       </div>
-      <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap no-scrollbar px-4 pb-2.5">
+      <div class="mob-tabs flex items-center gap-1.5 overflow-x-auto whitespace-nowrap no-scrollbar px-4 pb-2.5">
         <button type="button" data-nav="threads" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">Threads</button>
         <button type="button" data-nav="tiktok" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">TikTok</button>
         <button type="button" data-nav="video" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">Video</button>
@@ -133,7 +139,7 @@
     </aside>
 
     <main class="flex-1 min-w-0 w-full lg:h-screen lg:overflow-y-auto pb-[calc(env(safe-area-inset-bottom,0px)+4rem)] lg:pb-16">
-      <div class="max-w-6xl mx-auto w-full px-4 pt-4 lg:px-8 lg:pt-8">
+      <div class="max-w-6xl mx-auto w-full px-4 pt-[calc(env(safe-area-inset-top,0px)+7.25rem)] lg:px-8 lg:pt-8">
       <div id="view-threads">
       <header class="mb-6">
         <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Bảng điều khiển Threads</h1>
@@ -200,14 +206,16 @@
             </div>
           </div>
 
-          <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
-            <input id="in-auto" type="checkbox" class="sr-only"><span class="switch"></span>
-            <span class="text-sm text-zinc-300">Tự gửi Telegram</span>
-          </label>
-          <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
-            <input id="in-show" type="checkbox" class="sr-only" checked><span class="switch"></span>
-            <span class="text-sm text-zinc-300">Hiện trình duyệt (PC)</span>
-          </label>
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 lg:ml-auto">
+            <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
+              <input id="in-auto" type="checkbox" class="sr-only"><span class="switch"></span>
+              <span class="text-sm text-zinc-300">Tự gửi Telegram</span>
+            </label>
+            <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
+              <input id="in-show" type="checkbox" class="sr-only" checked><span class="switch"></span>
+              <span class="text-sm text-zinc-300">Hiện trình duyệt (PC)</span>
+            </label>
+          </div>
         </div>
 
         <div id="progress-box" class="mt-4 hidden">
@@ -236,8 +244,8 @@
             <input id="in-search" type="search" placeholder="Tìm nội dung, @tác giả..." class="field pl-8 w-full min-h-[40px] lg:h-9 text-base lg:text-sm">
           </div>
           <div class="flex items-center gap-2 w-full md:w-auto shrink-0">
-            <div class="relative flex-1 min-w-0 md:w-36 md:flex-initial">
-              <select id="in-sort" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
+            <div class="relative flex-1 min-w-[155px] md:w-auto md:flex-initial">
+              <select id="in-sort" class="field appearance-none w-full min-w-[155px] pr-10 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
                 <option value="latest">Mới nhất</option>
                 <option value="likes">Nhiều tim nhất</option>
               </select>
@@ -280,7 +288,7 @@
 
       <section class="card p-5 mb-6">
         <label class="block mb-4">
-          <span class="text-xs text-zinc-400">Từ khóa săn chủ động (để trống = quét video đang xu hướng)</span>
+          <span class="text-xs text-zinc-400">Từ khóa săn chủ động (để trống = quét xu hướng)</span>
           <div class="relative mt-1.5">
             <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
             <input id="tt-keyword" type="text" maxlength="200" placeholder="Ví dụ: có app nào chỉnh video" class="field pl-9 block w-full min-h-[40px] text-base lg:text-sm">
@@ -318,14 +326,16 @@
             </div>
           </div>
 
-          <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
-            <input id="tt-auto" type="checkbox" class="sr-only"><span class="switch"></span>
-            <span class="text-sm text-zinc-300">Tự gửi Telegram</span>
-          </label>
-          <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
-            <input id="tt-show" type="checkbox" class="sr-only" checked><span class="switch"></span>
-            <span class="text-sm text-zinc-300">Hiện trình duyệt (PC)</span>
-          </label>
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 lg:ml-auto">
+            <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
+              <input id="tt-auto" type="checkbox" class="sr-only"><span class="switch"></span>
+              <span class="text-sm text-zinc-300">Tự gửi Telegram</span>
+            </label>
+            <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
+              <input id="tt-show" type="checkbox" class="sr-only" checked><span class="switch"></span>
+              <span class="text-sm text-zinc-300">Hiện trình duyệt (PC)</span>
+            </label>
+          </div>
         </div>
 
         <div id="tt-progress-box" class="mt-4 hidden">
@@ -354,8 +364,8 @@
             <input id="tt-search" type="search" placeholder="Tìm nội dung, @tác giả..." class="field pl-8 w-full min-h-[40px] lg:h-9 text-base lg:text-sm">
           </div>
           <div class="flex items-center gap-2 w-full md:w-auto shrink-0">
-            <div class="relative flex-1 min-w-0 md:w-36 md:flex-initial">
-              <select id="tt-sort" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
+            <div class="relative flex-1 min-w-[155px] md:w-auto md:flex-initial">
+              <select id="tt-sort" class="field appearance-none w-full min-w-[155px] pr-10 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
                 <option value="newest">Mới nhất</option>
                 <option value="likes">Nhiều tim nhất</option>
               </select>
@@ -377,22 +387,31 @@
           <p class="text-sm text-zinc-500 mt-1">AI Web-Motion Studio: dựng video hoạt họa UI dọc 9:16 khớp giọng đọc tiếng Việt từng cảnh, có thể sửa từng cảnh bằng Chat Đạo diễn.</p>
         </header>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 items-start gap-4 mb-6">
           <section class="card p-5 lg:col-span-7 min-w-0 flex flex-col">
             <div class="inline-flex self-start items-center gap-1 p-1 mb-4 rounded-xl border border-white/10 bg-white/[0.03]" role="tablist">
               <button type="button" role="tab" aria-selected="true" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/10 text-zinc-50 border border-white/10"><i data-lucide="wand-2" class="w-3.5 h-3.5"></i>AI Motion</button>
               <button type="button" role="tab" aria-selected="false" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-500 opacity-60 cursor-not-allowed"><i data-lucide="scissors" class="w-3.5 h-3.5"></i>Auto-Edit Clip<span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] leading-none border border-white/10 text-zinc-400">Sắp ra mắt</span></button>
             </div>
-            <label class="block mb-4 flex-1 flex flex-col">
-              <span class="text-xs text-zinc-400">Nội dung / ý tưởng (dán bài Threads, TikTok hoặc tự viết)</span>
-              <textarea id="vs-content" rows="8" maxlength="6000" placeholder="Dán ý tưởng, bài Threads/TikTok, hoặc URL trang web cần làm video giới thiệu..." class="field mt-1.5 block w-full flex-1 text-base lg:text-sm break-words resize-none"></textarea>
+            <label class="block mb-3.5 flex-1 flex flex-col">
+              <span class="text-xs text-zinc-400">Nội dung / ý tưởng (dán bài hoặc tự viết)</span>
+              <textarea id="vs-content" rows="8" maxlength="6000" placeholder="Dán ý tưởng, bài Threads/TikTok, hoặc URL trang web cần làm video giới thiệu (có thể ghi rõ thời lượng, vd 'làm dài 45 giây')..." class="field mt-1.5 block w-full flex-1 text-base lg:text-sm break-words resize-none"></textarea>
             </label>
+
+            <div class="mb-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="vs-img-input" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple class="hidden">
+                <button type="button" id="vs-btn-add-img" class="btn min-h-[36px] px-3 py-1.5 text-xs"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i><span id="vs-add-img-label">Đính kèm ảnh sản phẩm (0/3)</span></button>
+                <span class="text-[11px] text-zinc-500">Tùy chọn 1–3 ảnh PNG/JPG/WEBP • tối đa 5MB/ảnh</span>
+              </div>
+              <div id="vs-img-previews" class="hidden flex flex-wrap items-center gap-2 mt-2.5"></div>
+            </div>
 
             <div class="flex flex-wrap items-end gap-x-5 gap-y-4">
               <div class="w-full sm:w-auto">
                 <span class="text-xs text-zinc-400 block mb-1.5">Giọng đọc</span>
-                <div class="relative w-full sm:min-w-[215px]">
-                  <select id="vs-voice" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
+                <div class="relative w-full sm:min-w-[240px]">
+                  <select id="vs-voice" class="field appearance-none w-full pr-10 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
                     <option value="nu_review">Nữ — Review Nhanh</option>
                     <option value="nu_ke_chuyen" selected>Nữ — Kể chuyện</option>
                     <option value="nu_diu_dang">Nữ — Dịu dàng</option>
@@ -406,7 +425,7 @@
               <div class="w-full sm:w-auto">
                 <span class="text-xs text-zinc-400 block mb-1.5">Phong cách</span>
                 <div class="relative w-full sm:w-44">
-                  <select id="vs-theme" class="field appearance-none w-full pr-9 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
+                  <select id="vs-theme" class="field appearance-none w-full pr-10 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
                     <option value="linear-dark" selected>Linear Dark</option>
                     <option value="cyber-neon">Cyber Neon</option>
                     <option value="apple-light">Apple Light</option>
@@ -431,7 +450,10 @@
           </section>
 
           <section class="card p-5 lg:col-span-5 min-w-0 flex flex-col">
-            <div class="text-xs font-medium text-zinc-400 mb-3 flex items-center gap-1.5"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i>Xem trước</div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div class="text-xs font-medium text-zinc-400 flex items-center gap-1.5"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i>Xem trước</div>
+              <button type="button" id="vs-btn-close" aria-label="Đóng xem trước" title="Đóng xem trước" class="hidden btn px-2 py-1 text-sm leading-none shrink-0">×</button>
+            </div>
             <div id="vs-preview-empty" class="w-full max-w-[215px] lg:max-w-[240px] aspect-[9/16] mx-auto px-4 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-white/10 text-xs text-zinc-500">Chưa có video. Hãy nhập nội dung và bấm “Tạo video”.</div>
             <div id="vs-preview-box" class="hidden">
               <video id="vs-video" controls playsinline preload="metadata" class="w-full max-w-[215px] lg:max-w-[240px] aspect-[9/16] mx-auto rounded-lg border border-white/10 bg-black object-contain block"></video>
@@ -444,7 +466,7 @@
             <div id="vs-director" class="hidden mt-4 pt-4 border-t border-white/10">
               <div class="text-xs font-medium text-zinc-400 mb-1.5 flex items-center gap-1.5"><i data-lucide="message-square" class="w-3.5 h-3.5"></i>Chat Đạo diễn</div>
               <div id="vs-scenes" class="text-[11px] text-zinc-500 break-words mb-2.5"></div>
-              <textarea id="vs-revise-text" rows="3" maxlength="1200" placeholder='Góp ý sửa cảnh: vd "Đổi cảnh 2 sang biểu đồ số nhảy, đổi tông tím, bỏ cảnh 4"...' class="field block w-full text-base lg:text-sm break-words resize-none"></textarea>
+              <textarea id="vs-revise-text" rows="3" maxlength="1200" placeholder='Góp ý sửa cảnh: vd "Bỏ số trang, tắt phụ đề, kéo dài 40 giây, đổi tông xanh neon"...' class="field block w-full text-base lg:text-sm break-words resize-none"></textarea>
               <button type="button" id="vs-btn-revise" class="cta w-full justify-center min-h-[40px] mt-2.5"><i data-lucide="wand-2" class="w-4 h-4"></i><span>Sửa &amp; Xuất lại</span></button>
             </div>
           </section>
@@ -538,7 +560,7 @@
             <div id="doc-st-invoice" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
           </div>
           <div class="card p-4">
-            <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="user-check" class="w-3.5 h-3.5 text-sky-400"></i>Hồ sơ / CV</div>
+            <div class="text-xs text-zinc-500 flex items-center gap-1.5"><i data-lucide="user-check" class="w-3.5 h-3.5 text-sky-400"></i>CV / Hồ sơ</div>
             <div id="doc-st-cv" class="text-3xl font-semibold text-zinc-50 mt-1.5 tabular-nums">0</div>
           </div>
           <div class="card p-4">
@@ -634,6 +656,7 @@
   <div id="toast" class="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] lg:bottom-6 left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:right-6 z-50 max-w-[calc(100vw-2rem)] truncate whitespace-nowrap hidden rounded-lg border border-white/10 px-4 py-2 text-sm text-zinc-100 shadow-lg" style="background:#18181b"></div>
 
 <script>
+  document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
   const $ = (id) => document.getElementById(id);
   let kind = "all";
   let wasRunning = false;
@@ -642,6 +665,38 @@
   let modalAction = null;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  function fmtCompact(val) {
+    if (val == null || val === "") return "0";
+    let n = NaN;
+    if (typeof val === "number") {
+      n = val;
+    } else {
+      const raw = String(val).trim().replace(/\s+/g, "");
+      const m = /^([\d.,]+)([kmbKMB])?$/.exec(raw);
+      if (m) {
+        let numStr = m[1];
+        const suf = (m[2] || "").toUpperCase();
+        if (suf) {
+          numStr = numStr.replace(",", ".");
+          const base = parseFloat(numStr);
+          const mult = suf === "B" ? 1e9 : (suf === "M" ? 1e6 : 1e3);
+          n = base * mult;
+        } else {
+          n = parseFloat(numStr.replace(/[.,](?=\d{3}(?:[.,]|$))/g, "").replace(",", "."));
+        }
+      } else {
+        return String(val).trim();
+      }
+    }
+    if (!Number.isFinite(n)) return String(val);
+    const abs = Math.abs(n);
+    const fmt = (div, suffix) => (n / div).toFixed(1).replace(/\.0$/, "") + suffix;
+    if (abs >= 1e9) return fmt(1e9, "B");
+    if (abs >= 1e6) return fmt(1e6, "M");
+    if (abs >= 1e3) return fmt(1e3, "K");
+    return String(Math.round(n));
+  }
 
   function refreshIcons() {
     if (window.lucide) lucide.createIcons();
@@ -776,7 +831,7 @@
     if (p.is_pain) badges.push('<span class="badge"><span class="dot bg-amber-300"></span>Nỗi đau</span>');
     if (p.sent) badges.push('<span class="badge"><span class="dot bg-sky-400"></span>Đã gửi Telegram</span>');
     const kws = p.keywords.map(k => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-white/5 text-zinc-400">${esc(k)}</span>`).join(" ");
-    const link = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i><span class="md:hidden">Bài gốc</span><span class="hidden md:inline">Mở bài gốc</span></a>` : "";
+    const link = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Bài gốc</a>` : "";
     return `
     <article class="card p-4 hover:border-white/20 transition" data-id="${p.id}">
       <div class="flex flex-wrap items-center gap-2 mb-2">
@@ -787,12 +842,12 @@
       </div>
       <p class="clamp-6 whitespace-pre-line text-sm text-zinc-300 leading-relaxed">${esc(p.content)}</p>
       ${kws ? `<div class="flex flex-wrap gap-1.5 mt-2.5">${kws}</div>` : ""}
-      <div class="flex items-center justify-between gap-1.5 md:justify-start md:gap-2 mt-3">
+      <div class="flex flex-wrap items-center gap-2 mt-3">
         ${link}
         <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
         <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="video"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Làm video</button>
         <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${p.sent ? "Gửi lại" : "Gửi Telegram"}</button>
-        <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 md:ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
+        <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
       </div>
     </article>`;
   }
@@ -962,6 +1017,9 @@
     if (view === "video") loadVideos();
     if (view === "qa" && !qaAuditRunning && !qaVisualReviewRunning) loadAudits();
     if (view === "docs" && !isExtracting) loadDocs();
+    window.scrollTo(0, 0);
+    const mainEl = document.querySelector("main");
+    if (mainEl) mainEl.scrollTop = 0;
     refreshIcons();
   }
 
@@ -2157,23 +2215,24 @@
     if (v.is_viral) badges.push('<span class="badge"><span class="dot bg-orange-400"></span>Viral</span>');
     if (v.is_pain) badges.push('<span class="badge"><span class="dot bg-amber-300"></span>Nỗi đau</span>');
     if (v.sent) badges.push('<span class="badge"><span class="dot bg-sky-400"></span>Đã gửi Telegram</span>');
-    const views = v.views_text ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="eye" class="w-3.5 h-3.5 text-zinc-500"></i>${esc(v.views_text)}</span>` : "";
-    const cmts = v.comments_count ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="message-circle" class="w-3.5 h-3.5 text-zinc-500"></i>${Number(v.comments_count).toLocaleString("vi-VN")}</span>` : "";
-    const link = v.video_url ? `<a href="${esc(v.video_url)}" target="_blank" rel="noopener" class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Mở TikTok</a>` : "";
+    const views = v.views_text ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="eye" class="w-3.5 h-3.5 text-zinc-500"></i>${esc(fmtCompact(v.views_text))}</span>` : "";
+    const cmts = v.comments_count ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="message-circle" class="w-3.5 h-3.5 text-zinc-500"></i>${esc(fmtCompact(v.comments_count))}</span>` : "";
+    const link = v.video_url ? `<a href="${esc(v.video_url)}" target="_blank" rel="noopener" class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Bài gốc</a>` : "";
     return `
     <article class="card p-4 hover:border-white/20 transition" data-id="${v.id}">
       <div class="flex flex-wrap items-center gap-2 mb-2">
         <span class="font-medium text-zinc-50 break-words min-w-0">@${esc(v.author || "unknown")}</span>
-        <span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>${Number(v.likes).toLocaleString("vi-VN")}</span>
+        <span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>${esc(fmtCompact(v.likes))}</span>
         ${cmts}${views}${badges.join(" ")}
         <span class="ml-auto text-xs text-zinc-600 tabular-nums">${esc(v.created_at || "")}</span>
       </div>
       <p class="clamp-6 whitespace-pre-line break-words text-sm text-zinc-300 leading-relaxed">${esc(v.description)}</p>
-      <div class="flex items-center justify-between gap-1.5 md:justify-start md:gap-2 mt-3">
+      <div class="flex flex-wrap items-center gap-2 mt-3">
         ${link}
+        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
         <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="video"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Làm video</button>
         <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${v.sent ? "Gửi lại" : "Gửi Telegram"}</button>
-        <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 md:ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
+        <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
       </div>
     </article>`;
   }
@@ -2198,7 +2257,11 @@
     const id = Number(btn.closest("article").dataset.id);
     const v = ttCache.find(x => x.id === id);
     try {
-      if (btn.dataset.act === "video") {
+      if (btn.dataset.act === "copy") {
+        const text = "/remix " + String(v?.description || "").replace(/\s+/g, " ").trim();
+        await copyText(text);
+        toast("Đã copy lệnh /remix");
+      } else if (btn.dataset.act === "video") {
         openVideoStudioWith(v?.description);
       } else if (btn.dataset.act === "send") {
         btn.disabled = true;
@@ -2310,12 +2373,82 @@
   let vsRunning = false;
   let vsCache = [];
   let vsCurrent = null;
+  let vsProductFiles = [];
   let vsCanShare = false;
   try {
     vsCanShare = !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "a.mp4", { type: "video/mp4" })] }));
   } catch (e) { vsCanShare = false; }
 
+  function clearVsProductImages() {
+    vsProductFiles.forEach(item => { try { URL.revokeObjectURL(item.url); } catch (e) {} });
+    vsProductFiles = [];
+    if ($("vs-img-input")) $("vs-img-input").value = "";
+    renderVsProductImages();
+  }
+
+  function renderVsProductImages() {
+    const wrap = $("vs-img-previews");
+    const label = $("vs-add-img-label");
+    if (label) label.textContent = `Đính kèm ảnh sản phẩm (${vsProductFiles.length}/3)`;
+    if (!wrap) return;
+    if (!vsProductFiles.length) {
+      wrap.classList.add("hidden");
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.innerHTML = vsProductFiles.map((item, idx) => `
+      <div class="relative w-14 h-14 rounded-lg bg-[#09090b] border border-white/15 overflow-hidden shrink-0">
+        <img src="${item.url}" alt="${esc(item.file.name)}" class="w-full h-full object-contain p-0.5 block">
+        <button type="button" data-vs-rm-img="${idx}" ${vsRunning ? "disabled" : ""} aria-label="Gỡ ảnh" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 hover:bg-rose-600 text-zinc-100 text-[11px] leading-none flex items-center justify-center transition">×</button>
+      </div>
+    `).join("");
+    wrap.classList.remove("hidden");
+  }
+
+  function addVsProductImages(fileList) {
+    const files = Array.from(fileList || []);
+    const maxBytes = 5 * 1024 * 1024;
+    let skippedType = 0, skippedSize = 0, skippedLimit = 0;
+    for (const f of files) {
+      if (vsProductFiles.length >= 3) { skippedLimit++; continue; }
+      const lower = (f.name || "").toLowerCase();
+      const okType = /\.(png|jpe?g|webp)$/i.test(lower) || /^image\/(png|jpeg|webp)$/i.test(f.type || "");
+      if (!okType) { skippedType++; continue; }
+      if (f.size > maxBytes) { skippedSize++; continue; }
+      vsProductFiles.push({ file: f, url: URL.createObjectURL(f) });
+    }
+    if ($("vs-img-input")) $("vs-img-input").value = "";
+    renderVsProductImages();
+    if (skippedType) toast("Chỉ hỗ trợ ảnh PNG, JPG, JPEG, WEBP");
+    else if (skippedSize) toast("Ảnh vượt quá giới hạn 5 MB mỗi tệp");
+    else if (skippedLimit) toast("Chỉ cho phép tối đa 3 ảnh sản phẩm");
+  }
+
+  $("vs-btn-add-img").addEventListener("click", () => {
+    if (vsRunning) return;
+    if (vsProductFiles.length >= 3) { toast("Đã đủ tối đa 3 ảnh sản phẩm"); return; }
+    $("vs-img-input").click();
+  });
+
+  $("vs-img-input").addEventListener("change", (e) => {
+    if (vsRunning) return;
+    if (e.target.files && e.target.files.length) addVsProductImages(e.target.files);
+  });
+
+  $("vs-img-previews").addEventListener("click", (e) => {
+    if (vsRunning) return;
+    const btn = e.target.closest("button[data-vs-rm-img]");
+    if (!btn) return;
+    const idx = Number(btn.dataset.vsRmImg);
+    if (!Number.isNaN(idx) && vsProductFiles[idx]) {
+      try { URL.revokeObjectURL(vsProductFiles[idx].url); } catch (err) {}
+      vsProductFiles.splice(idx, 1);
+      renderVsProductImages();
+    }
+  });
+
   function openVideoStudioWith(text) {
+    clearVsProductImages();
     $("vs-content").value = String(text || "").trim();
     setView("video");
     $("vs-content").focus();
@@ -2329,14 +2462,24 @@
     el.load();
   }
 
+  function syncVsListActive() {
+    document.querySelectorAll("#vs-list article[data-vid]").forEach(art => {
+      const active = !!(vsCurrent && Number(art.dataset.vid) === vsCurrent.id);
+      art.classList.toggle("border-white/30", active);
+      art.classList.toggle("bg-white/[0.03]", active);
+    });
+  }
+
   function showVideo(v) {
     vsCurrent = v;
+    $("vs-btn-close").classList.toggle("hidden", !v);
     if (!v) {
       releaseVideoEl();
       $("vs-director").classList.add("hidden");
       $("vs-revise-text").value = "";
       $("vs-preview-box").classList.add("hidden");
       $("vs-preview-empty").classList.remove("hidden");
+      syncVsListActive();
       return;
     }
     const el = $("vs-video");
@@ -2358,12 +2501,17 @@
         $("vs-voice").value = v.voice;
       }
     }
+    syncVsListActive();
     refreshIcons();
   }
 
+  $("vs-btn-close").addEventListener("click", () => showVideo(null));
+
   function vsItemHtml(v) {
+    const activeCls = (vsCurrent && vsCurrent.id === v.id) ? "border-white/30 bg-white/[0.03]" : "";
+    const delDis = vsRunning ? "disabled" : "";
     return `
-      <article class="card p-3.5 flex flex-wrap items-center justify-between gap-3" data-vid="${v.id}">
+      <article class="card p-3.5 flex flex-wrap items-center justify-between gap-3 transition ${activeCls}" data-vid="${v.id}">
         <div class="min-w-0 flex-1">
           <div class="text-sm font-medium text-zinc-100 break-words">${esc(v.title || v.filename)}</div>
           <div class="text-xs text-zinc-500 mt-0.5 tabular-nums break-words">${esc(v.created_at || "")} • ${Number(v.duration || 0).toFixed(0)}s • ${esc(v.model_used || "")}</div>
@@ -2371,7 +2519,7 @@
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" class="btn px-2.5 py-1.5 text-xs" data-vact="view"><i data-lucide="play" class="w-3.5 h-3.5"></i>Xem</button>
           <button type="button" class="btn px-2.5 py-1.5 text-xs" data-vact="dl"><i data-lucide="download" class="w-3.5 h-3.5"></i></button>
-          <button type="button" class="btn btn-danger px-2.5 py-1.5 text-xs" data-vact="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          <button type="button" class="btn btn-danger px-2.5 py-1.5 text-xs" data-vact="del" ${delDis} aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
       </article>`;
   }
@@ -2394,6 +2542,9 @@
     makeBtn.disabled = on;
     revBtn.disabled = on;
     $("vs-btn-clear").disabled = on;
+    $("vs-btn-add-img").disabled = on;
+    document.querySelectorAll("#vs-img-previews button").forEach(b => { b.disabled = on; });
+    document.querySelectorAll('#vs-list button[data-vact="del"]').forEach(b => { b.disabled = on; });
     if (mode === "make") {
       makeBtn.innerHTML = on
         ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang dựng video...</span>'
@@ -2411,13 +2562,29 @@
     const content = $("vs-content").value.trim();
     if (!content) { toast("Vui lòng nhập nội dung để làm video"); $("vs-content").focus(); return; }
     setVsRunning(true, "make");
-    $("vs-status").textContent = "Đang xử lý kịch bản, giọng đọc & render MP4...";
+    $("vs-status").textContent = vsProductFiles.length
+      ? "Đang tải ảnh sản phẩm, viết kịch bản & render MP4..."
+      : "Đang xử lý kịch bản, giọng đọc & render MP4...";
     try {
+      let productImages = [];
+      if (vsProductFiles.length > 0) {
+        const fd = new FormData();
+        vsProductFiles.forEach(item => fd.append("files", item.file));
+        const up = await api("/api/video/upload-images", { method: "POST", body: fd }, 60000);
+        productImages = up.images || [];
+      }
       const res = await api("/api/video/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, use_ai: $("vs-ai").checked, voice: $("vs-voice").value, theme: $("vs-theme").value }),
-      }, 240000);
+        body: JSON.stringify({
+          content,
+          use_ai: $("vs-ai").checked,
+          voice: $("vs-voice").value,
+          theme: $("vs-theme").value,
+          product_images: productImages,
+        }),
+      }, 300000);
+      clearVsProductImages();
       $("vs-status").textContent = "Hoàn tất!";
       toast("Đã dựng xong video");
       await loadVideos();
@@ -2441,7 +2608,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ video_id: vsCurrent.id, instruction, voice: $("vs-voice").value, theme: $("vs-theme").value }),
-      }, 240000);
+      }, 300000);
       $("vs-status").textContent = "Hoàn tất!";
       toast("Đã sửa & xuất lại video");
       $("vs-revise-text").value = "";
@@ -2479,20 +2646,27 @@
     if (!v) return;
     const act = btn.dataset.vact;
     if (act === "view") {
-      showVideo(v);
-      $("vs-video").scrollIntoView({ behavior: "smooth", block: "center" });
+      if (vsCurrent && vsCurrent.id === id) {
+        showVideo(null);
+      } else {
+        showVideo(v);
+        $("vs-video").scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     } else if (act === "dl") {
       downloadFile(v.download_url, v.filename);
     } else if (act === "del") {
+      if (vsRunning) return;
       openConfirm({
         title: "Xóa video?",
         desc: "Video này sẽ bị xóa khỏi lịch sử và ổ đĩa.",
         confirmLabel: "Xóa video",
         onConfirm: async () => {
-          if (vsCurrent && vsCurrent.id === id) releaseVideoEl();
+          if (vsRunning) return;
+          releaseVideoEl();
+          if (vsCurrent && vsCurrent.id === id) showVideo(null);
+          await new Promise(r => setTimeout(r, 60));
           await api(`/api/video/${id}`, { method: "DELETE" });
           toast("Đã xóa video");
-          if (vsCurrent && vsCurrent.id === id) showVideo(null);
           await loadVideos();
         },
       });
@@ -2500,15 +2674,18 @@
   });
 
   $("vs-btn-clear").addEventListener("click", () => {
+    if (vsRunning) return;
     openConfirm({
       title: "Dọn sạch toàn bộ lịch sử video?",
-      desc: "Tất cả video đã tạo và file trong thư mục lưu trữ sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
+      desc: "Tất cả video đã tạo và ảnh sản phẩm trong thư mục lưu trữ sẽ bị xóa vĩnh viễn và không thể hoàn tác.",
       confirmLabel: "Dọn sạch",
       onConfirm: async () => {
+        if (vsRunning) return;
         releaseVideoEl();
+        showVideo(null);
+        await new Promise(r => setTimeout(r, 60));
         const r = await api("/api/video/clear", { method: "POST" });
         vsCache = [];
-        showVideo(null);
         $("vs-list").innerHTML = "";
         $("vs-empty").classList.remove("hidden");
         $("vs-status").textContent = "Sẵn sàng";

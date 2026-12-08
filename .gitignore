@@ -11,3 +11,4 @@ __pycache__/
 *.py[cod]
 patch*.py
 static/videos/
+static/uploads/

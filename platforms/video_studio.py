@@ -1,4 +1,4 @@
-"""Video Studio (AI Web-Motion Studio - Chặng 1): tạo mới & chỉnh sửa video theo storyboard."""
+"""Video Studio (AI Web-Motion Studio v2): tạo mới & chỉnh sửa video theo storyboard."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from core.video_maker import (
     render_storyboard,
     resolve_persona,
     revise_storyboard_with_ai,
+    sanitize_product_images,
 )
 
 
@@ -31,24 +32,33 @@ def _result(storyboard: dict[str, Any], built: dict[str, Any], persona_key: str,
     }
 
 
-async def create_video(content: str, use_ai: bool, voice_key: str, theme: str | None = None) -> dict[str, Any]:
+async def create_video(
+    content: str,
+    use_ai: bool,
+    voice_key: str,
+    theme: str | None = None,
+    product_images: list[str] | None = None,
+) -> dict[str, Any]:
     content = (content or "").strip()
     if not content:
         raise ValueError("Vui lòng nhập nội dung để làm video.")
     content = content[:MAX_INPUT_CHARS]
     theme = normalize_theme(theme)
     persona_key, _ = resolve_persona(voice_key)
+    valid_images = sanitize_product_images(product_images)
 
     storyboard: dict[str, Any] | None = None
     model_used = "Thủ công"
     if use_ai:
         try:
-            storyboard, model_used = await asyncio.to_thread(generate_storyboard_with_ai, content, theme)
+            storyboard, model_used = await asyncio.to_thread(
+                generate_storyboard_with_ai, content, theme, valid_images
+            )
         except Exception:  # noqa: BLE001
             storyboard = None
             model_used = "Thủ công (AI lỗi)"
     if storyboard is None:
-        storyboard = await asyncio.to_thread(fallback_storyboard, content, theme)
+        storyboard = await asyncio.to_thread(fallback_storyboard, content, theme, valid_images)
 
     built = await render_storyboard(storyboard, persona_key)
     return _result(storyboard, built, persona_key, model_used)
