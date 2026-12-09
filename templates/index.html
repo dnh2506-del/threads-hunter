@@ -58,16 +58,36 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
     ::-webkit-scrollbar-track { background: transparent; }
-    @media (min-width: 1024px) { main { scrollbar-gutter: stable; } }
+    ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background-color: transparent;
+      border-radius: 9999px;
+      transition: background-color 0.25s ease;
+    }
+    html.is-scrolling::-webkit-scrollbar-thumb,
+    html.is-scrolling ::-webkit-scrollbar-thumb {
+      background-color: rgba(161, 161, 170, 0.35);
+    }
+    html.is-scrolling::-webkit-scrollbar-thumb:hover,
+    html.is-scrolling ::-webkit-scrollbar-thumb:hover {
+      background-color: rgba(161, 161, 170, 0.55);
+    }
+    .mob-header-safe { padding-top: calc(0.75rem + env(safe-area-inset-top, 0px)); }
+    .main-safe-pad { padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px)); }
+    .content-safe-top { padding-top: calc(7rem + env(safe-area-inset-top, 0px)); }
+    .toast-safe-bottom { bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px)); }
+    @media (min-width: 1024px) {
+      .main-safe-pad { padding-bottom: 4rem; }
+      .content-safe-top { padding-top: 2rem; }
+      .toast-safe-bottom { bottom: 1.5rem; }
+    }
   </style>
 </head>
 <body class="min-h-screen">
-  <div class="min-h-screen flex flex-col lg:flex-row lg:h-screen lg:overflow-hidden">
+  <div class="min-h-screen overflow-x-clip flex flex-col lg:flex-row">
     <!-- Mobile Fixed Header -->
-    <header class="lg:hidden fixed top-0 inset-x-0 z-40 bg-[#09090b] border-b border-zinc-800/80 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
+    <header class="lg:hidden fixed top-0 inset-x-0 z-40 bg-[#09090b] border-b border-zinc-800/80 mob-header-safe">
       <div class="flex items-center justify-between gap-2 px-4 pb-2.5">
         <div class="flex items-center gap-2 text-sm font-semibold text-zinc-50 min-w-0">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-5 h-5 shrink-0" aria-hidden="true">
@@ -89,7 +109,7 @@
         <button type="button" data-nav="docs" class="mob-nav shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg border border-white/10 text-xs font-medium whitespace-nowrap transition">Docs AI</button>
       </div>
     </header>
-    <aside class="hidden lg:w-64 lg:shrink-0 lg:flex lg:flex-col lg:justify-between border-r border-white/10 px-3 py-4" style="background:#0b0b0d">
+    <aside class="hidden lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:self-start lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between border-r border-white/10 px-3 py-4" style="background:#0b0b0d">
       <div>
         <div class="flex items-center gap-2.5 text-base font-semibold text-zinc-50 mb-0.5 px-1">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-6 h-6 shrink-0" aria-hidden="true">
@@ -138,8 +158,8 @@
       </div>
     </aside>
 
-    <main class="flex-1 min-w-0 w-full lg:h-screen lg:overflow-y-auto pb-[calc(env(safe-area-inset-bottom,0px)+4rem)] lg:pb-16">
-      <div class="max-w-6xl mx-auto w-full px-4 pt-[calc(env(safe-area-inset-top,0px)+7.25rem)] lg:px-8 lg:pt-8">
+    <main class="flex-1 min-w-0 w-full main-safe-pad">
+      <div class="max-w-6xl mx-auto w-full px-4 content-safe-top lg:px-8">
       <div id="view-threads">
       <header class="mb-6">
         <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Bảng điều khiển Threads</h1>
@@ -256,7 +276,7 @@
           </div>
         </div>
         <div id="list" class="space-y-3"></div>
-        <div id="empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có bài viết nào. Hãy bấm “Bắt đầu săn ngay”.</div>
+        <div id="empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có bài viết nào. Hãy bấm "Bắt đầu săn ngay".</div>
       </section>
       </div>
 
@@ -376,7 +396,7 @@
           </div>
         </div>
         <div id="tt-list" class="space-y-3"></div>
-        <div id="tt-empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có video nào. Hãy bấm “Bắt đầu săn ngay”.</div>
+        <div id="tt-empty" class="hidden text-center text-zinc-500 py-16 text-sm">Chưa có video nào. Hãy bấm "Bắt đầu săn ngay".</div>
       </section>
       </div>
 
@@ -395,36 +415,36 @@
             </div>
             <label class="block mb-3.5 flex-1 flex flex-col">
               <span class="text-xs text-zinc-400">Nội dung / ý tưởng (dán bài hoặc tự viết)</span>
-              <textarea id="vs-content" rows="8" maxlength="6000" placeholder="Dán ý tưởng, bài Threads/TikTok, hoặc URL trang web cần làm video giới thiệu (có thể ghi rõ thời lượng, vd 'làm dài 45 giây')..." class="field mt-1.5 block w-full flex-1 text-base lg:text-sm break-words resize-none"></textarea>
+              <textarea id="vs-content" rows="8" maxlength="6000" placeholder="Dán ý tưởng, bài Threads/TikTok, hoặc URL trang web cần làm video giới thiệu (có thể ghi rõ thời lượng, vd &quot;làm dài 45 giây&quot;)..." class="field mt-1.5 block w-full flex-1 text-base lg:text-sm break-words resize-none"></textarea>
             </label>
 
             <div class="mb-4">
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input id="vs-img-input" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple class="hidden">
-                <button type="button" id="vs-btn-add-img" class="btn min-h-[36px] px-3 py-1.5 text-xs"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i><span id="vs-add-img-label">Đính kèm ảnh sản phẩm (0/3)</span></button>
-                <span class="text-[11px] text-zinc-500">Tùy chọn 1–3 ảnh PNG/JPG/WEBP • tối đa 5MB/ảnh</span>
+                <button type="button" id="vs-btn-add-img" class="btn w-full sm:w-auto justify-center min-h-[36px] px-3 py-1.5 text-xs"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i><span id="vs-add-img-label">Đính kèm ảnh sản phẩm (0/3)</span></button>
+                <span class="text-[11px] text-zinc-500">Tùy chọn 1-3 ảnh PNG/JPG/WEBP • tối đa 5MB/ảnh</span>
               </div>
               <div id="vs-img-previews" class="hidden flex flex-wrap items-center gap-2 mt-2.5"></div>
             </div>
 
-            <div class="flex flex-wrap items-end gap-x-5 gap-y-4">
-              <div class="w-full sm:w-auto">
+            <div class="grid grid-cols-1 sm:grid-cols-2 items-start gap-4">
+              <div class="min-w-0">
                 <span class="text-xs text-zinc-400 block mb-1.5">Giọng đọc</span>
-                <div class="relative w-full sm:min-w-[240px]">
+                <div class="relative w-full">
                   <select id="vs-voice" class="field appearance-none w-full pr-10 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
-                    <option value="nu_review">Nữ — Review Nhanh</option>
-                    <option value="nu_ke_chuyen" selected>Nữ — Kể chuyện</option>
-                    <option value="nu_diu_dang">Nữ — Dịu dàng</option>
-                    <option value="nam_tech">Nam — Tech Tốc độ</option>
-                    <option value="nam_podcast">Nam — Podcast Trầm ấm</option>
-                    <option value="nam_nang_luong">Nam — Năng lượng</option>
+                    <option value="nu_review">Nữ - Review Nhanh</option>
+                    <option value="nu_ke_chuyen" selected>Nữ - Kể chuyện</option>
+                    <option value="nu_diu_dang">Nữ - Dịu dàng</option>
+                    <option value="nam_tech">Nam - Tech Tốc độ</option>
+                    <option value="nam_podcast">Nam - Podcast Trầm ấm</option>
+                    <option value="nam_nang_luong">Nam - Năng lượng</option>
                   </select>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </div>
               </div>
-              <div class="w-full sm:w-auto">
-                <span class="text-xs text-zinc-400 block mb-1.5">Phong cách</span>
-                <div class="relative w-full sm:w-44">
+              <div class="min-w-0">
+                <span class="text-xs text-zinc-400 block mb-1.5">Phong cách (mẫu có sẵn)</span>
+                <div class="relative w-full">
                   <select id="vs-theme" class="field appearance-none w-full pr-10 min-h-[40px] lg:h-9 text-base lg:text-sm cursor-pointer">
                     <option value="linear-dark" selected>Linear Dark</option>
                     <option value="cyber-neon">Cyber Neon</option>
@@ -433,8 +453,11 @@
                   </select>
                   <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"></i>
                 </div>
+                <p class="text-[11px] text-zinc-500 mt-1.5 leading-relaxed">Hoặc mô tả trực tiếp tông màu, phong cách riêng trong ô nội dung hoặc Chat Đạo diễn.</p>
               </div>
-              <label class="flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
+            </div>
+            <div class="mt-3">
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none min-h-[40px]">
                 <input id="vs-ai" type="checkbox" class="sr-only" checked><span class="switch"></span>
                 <span class="text-sm text-zinc-300">AI viết kịch bản</span>
               </label>
@@ -449,14 +472,16 @@
             </div>
           </section>
 
-          <section class="card p-5 lg:col-span-5 min-w-0 flex flex-col">
-            <div class="flex items-center justify-between gap-2 mb-3">
+          <section class="card p-5 lg:col-span-5 min-w-0 self-start flex flex-col">
+            <div class="h-8 flex items-center justify-between gap-2 mb-4">
               <div class="text-xs font-medium text-zinc-400 flex items-center gap-1.5"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i>Xem trước</div>
-              <button type="button" id="vs-btn-close" aria-label="Đóng xem trước" title="Đóng xem trước" class="hidden btn px-2 py-1 text-sm leading-none shrink-0">×</button>
+              <button type="button" id="vs-btn-close" aria-label="Đóng xem trước" title="Đóng xem trước" class="invisible pointer-events-none w-8 h-8 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
-            <div id="vs-preview-empty" class="w-full max-w-[215px] lg:max-w-[240px] aspect-[9/16] mx-auto px-4 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-white/10 text-xs text-zinc-500">Chưa có video. Hãy nhập nội dung và bấm “Tạo video”.</div>
+            <div class="w-full max-w-[260px] aspect-[9/16] mx-auto relative">
+              <video id="vs-video" controls playsinline preload="metadata" class="w-full h-full object-contain rounded-xl border border-white/10 bg-black block invisible pointer-events-none"></video>
+              <div id="vs-preview-empty" class="absolute inset-0 px-4 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-white/10 bg-[#0d0d0f] text-xs text-zinc-500">Chưa có video. Hãy nhập nội dung và bấm "Tạo video".</div>
+            </div>
             <div id="vs-preview-box" class="hidden">
-              <video id="vs-video" controls playsinline preload="metadata" class="w-full max-w-[215px] lg:max-w-[240px] aspect-[9/16] mx-auto rounded-lg border border-white/10 bg-black object-contain block"></video>
               <div id="vs-meta" class="mt-3 text-[11px] text-zinc-500 text-center break-words"></div>
               <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
                 <button type="button" id="vs-btn-download" class="btn min-h-[40px] lg:min-h-0 px-3 py-2 text-xs"><i data-lucide="download" class="w-3.5 h-3.5"></i>Tải video</button>
@@ -466,7 +491,7 @@
             <div id="vs-director" class="hidden mt-4 pt-4 border-t border-white/10">
               <div class="text-xs font-medium text-zinc-400 mb-1.5 flex items-center gap-1.5"><i data-lucide="message-square" class="w-3.5 h-3.5"></i>Chat Đạo diễn</div>
               <div id="vs-scenes" class="text-[11px] text-zinc-500 break-words mb-2.5"></div>
-              <textarea id="vs-revise-text" rows="3" maxlength="1200" placeholder='Góp ý sửa cảnh: vd "Bỏ số trang, tắt phụ đề, kéo dài 40 giây, đổi tông xanh neon"...' class="field block w-full text-base lg:text-sm break-words resize-none"></textarea>
+              <textarea id="vs-revise-text" rows="3" maxlength="1200" placeholder="Góp ý sửa cảnh: vd &quot;Bỏ số trang, tắt phụ đề, kéo dài 40 giây, đổi tông xanh neon&quot;..." class="field block w-full text-base lg:text-sm break-words resize-none"></textarea>
               <button type="button" id="vs-btn-revise" class="cta w-full justify-center min-h-[40px] mt-2.5"><i data-lucide="wand-2" class="w-4 h-4"></i><span>Sửa &amp; Xuất lại</span></button>
             </div>
           </section>
@@ -478,7 +503,7 @@
             <button type="button" id="vs-btn-clear" class="btn btn-danger min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
           </div>
           <div id="vs-list" class="space-y-3"></div>
-          <div id="vs-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có video nào trong lịch sử. Hãy nhập nội dung và bấm “Tạo video”.</div>
+          <div id="vs-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có video nào trong lịch sử. Hãy nhập nội dung và bấm "Tạo video".</div>
         </section>
       </div>
 
@@ -486,7 +511,7 @@
       <div id="view-qa" class="hidden">
         <header class="mb-6">
           <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">QA Web Auditor</h1>
-          <p class="text-sm text-zinc-500 mt-1">Kiểm thử tự động Desktop (1440×900) &amp; Mobile (390×844): Console JS, HTTP, ảnh vỡ, SEO và tràn ngang.</p>
+          <p class="text-sm text-zinc-500 mt-1">Kiểm thử tự động Desktop (1440x900) &amp; Mobile (390x844): Console JS, HTTP, ảnh vỡ, nút chết, trống giá, SEO và tràn ngang.</p>
         </header>
 
         <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
@@ -519,7 +544,7 @@
               <div id="qa-status-line" class="text-xs text-zinc-500 break-words">Sẵn sàng</div>
               <div id="qa-loading" class="hidden flex items-center gap-2 text-xs text-zinc-400">
                 <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-zinc-200 shrink-0"></i>
-                <span class="break-words">Đang chạy Chromium sạch trên Desktop (1440×900) và Mobile (390×844), chụp ảnh màn hình...</span>
+                <span class="break-words">Đang chạy Chromium sạch trên Desktop (1440x900) và Mobile (390x844), cuộn toàn trang kích hoạt ảnh và chụp màn hình...</span>
               </div>
             </div>
             <button type="button" id="btn-audit" class="cta w-full justify-center sm:w-auto min-h-[40px] shrink-0">
@@ -539,7 +564,7 @@
             <button type="button" id="qa-btn-clear" class="btn btn-danger min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
           </div>
           <div id="qa-history" class="space-y-2.5"></div>
-          <div id="qa-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có lượt kiểm thử nào. Hãy nhập URL và bấm “Bắt đầu kiểm thử”.</div>
+          <div id="qa-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có lượt kiểm thử nào. Hãy nhập URL và bấm "Bắt đầu kiểm thử".</div>
         </section>
       </div>
 
@@ -626,7 +651,7 @@
             <button type="button" id="doc-btn-clear" class="btn btn-danger min-h-[40px] lg:h-9 whitespace-nowrap shrink-0 px-2.5 text-xs lg:px-3 lg:text-sm"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Dọn sạch</button>
           </div>
           <div id="doc-history" class="space-y-2.5"></div>
-          <div id="doc-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có tài liệu nào. Hãy chọn tệp và bấm “Trích xuất dữ liệu”.</div>
+          <div id="doc-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có tài liệu nào. Hãy chọn tệp và bấm "Trích xuất dữ liệu".</div>
         </section>
       </div>
       </div>
@@ -653,7 +678,7 @@
     </div>
   </div>
 
-  <div id="toast" class="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] lg:bottom-6 left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:right-6 z-50 max-w-[calc(100vw-2rem)] truncate whitespace-nowrap hidden rounded-lg border border-white/10 px-4 py-2 text-sm text-zinc-100 shadow-lg" style="background:#18181b"></div>
+  <div id="toast" class="fixed toast-safe-bottom left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:right-6 z-50 max-w-[calc(100vw-2rem)] truncate whitespace-nowrap hidden rounded-lg border border-white/10 px-4 py-2 text-sm text-zinc-100 shadow-lg" style="background:#18181b"></div>
 
 <script>
   document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
@@ -666,13 +691,13 @@
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-  function fmtCompact(val) {
-    if (val == null || val === "") return "0";
+  function formatCompactNumber(num) {
+    if (num == null || num === "") return "0";
     let n = NaN;
-    if (typeof val === "number") {
-      n = val;
+    if (typeof num === "number") {
+      n = num;
     } else {
-      const raw = String(val).trim().replace(/\s+/g, "");
+      const raw = String(num).trim().replace(/\s+/g, "");
       const m = /^([\d.,]+)([kmbKMB])?$/.exec(raw);
       if (m) {
         let numStr = m[1];
@@ -686,10 +711,10 @@
           n = parseFloat(numStr.replace(/[.,](?=\d{3}(?:[.,]|$))/g, "").replace(",", "."));
         }
       } else {
-        return String(val).trim();
+        return String(num).trim();
       }
     }
-    if (!Number.isFinite(n)) return String(val);
+    if (!Number.isFinite(n)) return String(num);
     const abs = Math.abs(n);
     const fmt = (div, suffix) => (n / div).toFixed(1).replace(/\.0$/, "") + suffix;
     if (abs >= 1e9) return fmt(1e9, "B");
@@ -831,37 +856,46 @@
     if (p.is_pain) badges.push('<span class="badge"><span class="dot bg-amber-300"></span>Nỗi đau</span>');
     if (p.sent) badges.push('<span class="badge"><span class="dot bg-sky-400"></span>Đã gửi Telegram</span>');
     const kws = p.keywords.map(k => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-white/5 text-zinc-400">${esc(k)}</span>`).join(" ");
-    const link = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Bài gốc</a>` : "";
+    const link = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" class="btn justify-center sm:justify-start whitespace-nowrap px-2.5 py-2 sm:py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Bài gốc</a>` : "";
     return `
     <article class="card p-4 hover:border-white/20 transition" data-id="${p.id}">
-      <div class="flex flex-wrap items-center gap-2 mb-2">
-        <span class="font-medium text-zinc-50">@${esc(p.author || "unknown")}</span>
-        <span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>${Number(p.likes).toLocaleString("vi-VN")}</span>
-        ${badges.join(" ")}
-        <span class="ml-auto text-xs text-zinc-600 tabular-nums">${esc(p.created_at || "")}</span>
+      <div class="flex items-start justify-between gap-2 mb-2">
+        <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+          <span class="font-medium text-zinc-50 break-words min-w-0">@${esc(p.author || "unknown")}</span>
+          <span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>${esc(formatCompactNumber(p.likes))}</span>
+          ${badges.join(" ")}
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="text-xs text-zinc-600 tabular-nums">${esc(p.created_at || "")}</span>
+          <button type="button" class="sm:hidden btn btn-danger px-2 py-1.5 text-xs" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
       </div>
-      <p class="clamp-6 whitespace-pre-line text-sm text-zinc-300 leading-relaxed">${esc(p.content)}</p>
+      <p class="clamp-6 whitespace-pre-line break-words text-sm text-zinc-300 leading-relaxed">${esc(p.content)}</p>
       ${kws ? `<div class="flex flex-wrap gap-1.5 mt-2.5">${kws}</div>` : ""}
-      <div class="flex flex-wrap items-center gap-2 mt-3">
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 mt-3">
         ${link}
-        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
-        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="video"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Làm video</button>
-        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${p.sent ? "Gửi lại" : "Gửi Telegram"}</button>
-        <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
+        <button type="button" class="btn justify-center sm:justify-start whitespace-nowrap px-2.5 py-2 sm:py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
+        <button type="button" class="btn justify-center sm:justify-start whitespace-nowrap px-2.5 py-2 sm:py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="video"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Làm video</button>
+        <button type="button" class="btn justify-center sm:justify-start whitespace-nowrap px-2.5 py-2 sm:py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${p.sent ? "Gửi lại" : "Gửi Telegram"}</button>
+        <button type="button" class="hidden sm:inline-flex btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 sm:ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
       </div>
     </article>`;
   }
 
-  async function loadPosts() {
-    const data = await api(`/api/posts?${query()}`);
-    postsCache = data.posts;
-    $("st-total").textContent = data.stats.total;
-    $("st-viral").textContent = data.stats.viral;
-    $("st-pain").textContent = data.stats.pain;
-    $("st-sent").textContent = data.stats.sent;
-    $("list").innerHTML = postsCache.map(cardHtml).join("");
-    $("empty").classList.toggle("hidden", postsCache.length > 0);
-    refreshIcons();
+  async function loadPosts(silent = false) {
+    try {
+      const data = await api(`/api/posts?${query()}`);
+      postsCache = data.posts;
+      $("st-total").textContent = data.stats.total;
+      $("st-viral").textContent = data.stats.viral;
+      $("st-pain").textContent = data.stats.pain;
+      $("st-sent").textContent = data.stats.sent;
+      $("list").innerHTML = postsCache.map(cardHtml).join("");
+      $("empty").classList.toggle("hidden", postsCache.length > 0);
+      refreshIcons();
+    } catch (err) {
+      if (!silent) toast("Lỗi: " + err.message);
+    }
   }
 
   $("list").addEventListener("click", async (e) => {
@@ -958,7 +992,7 @@
     };
     try {
       await api("/api/hunt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      toast(body.show_browser ? "Đã bắt đầu săn — Chrome sẽ tự mở" : "Đã bắt đầu săn (chạy ngầm)");
+      toast(body.show_browser ? "Đã bắt đầu săn - Chrome sẽ tự mở" : "Đã bắt đầu săn (chạy ngầm)");
       pollStatus();
     } catch (err) { toast("Lỗi: " + err.message); }
   });
@@ -991,6 +1025,8 @@
   let activeView = "threads";
   let auditsCache = [];
   let selectedAuditId = null;
+  let qaPanelClosed = false;
+  let docPanelClosed = false;
 
   function setView(view) {
     activeView = view;
@@ -1013,13 +1049,12 @@
       b.classList.toggle("text-zinc-50", on);
       b.classList.toggle("text-zinc-400", !on);
     });
-    if (view === "tiktok") { loadTikTok(); pollTikTokStatus(); }
-    if (view === "video") loadVideos();
-    if (view === "qa" && !qaAuditRunning && !qaVisualReviewRunning) loadAudits();
-    if (view === "docs" && !isExtracting) loadDocs();
+    if (view === "threads") loadPosts(true);
+    if (view === "tiktok") { loadTikTok(true); pollTikTokStatus(); }
+    if (view === "video") loadVideos(true);
+    if (view === "qa" && !qaAuditRunning && !qaVisualReviewRunning) loadAudits(true);
+    if (view === "docs" && !isExtracting) loadDocs(false, true);
     window.scrollTo(0, 0);
-    const mainEl = document.querySelector("main");
-    if (mainEl) mainEl.scrollTop = 0;
     refreshIcons();
   }
 
@@ -1038,12 +1073,31 @@
   function renderFindingsGroup(title, items, dotClass, borderClass, iconName) {
     if (!items || items.length === 0) return "";
     const rows = items.map(it => {
-      const isUrl = it.detail && (/^https?:\/\//i.test(it.detail) || /^\[[^\]]+\]\s+https?:\/\//i.test(it.detail));
-      const wrapCls = isUrl ? "break-all" : "break-words";
+      const impact = (it.impact || "").trim();
+      const rawList = Array.isArray(it.items) ? it.items.filter(Boolean) : [];
+      const fallbackDetail = (!impact && !rawList.length && it.detail) ? String(it.detail).trim() : "";
+
+      const impactHtml = impact
+        ? `<p class="text-[11px] text-zinc-300/90 mt-1 leading-relaxed break-words">${esc(impact)}</p>`
+        : (fallbackDetail
+            ? `<p class="text-[11px] text-zinc-400 mt-1 leading-relaxed ${/https?:\/\//i.test(fallbackDetail) ? "break-all" : "break-words"}">${esc(fallbackDetail)}</p>`
+            : "");
+
+      const listHtml = rawList.length
+        ? `<ul class="mt-2 space-y-1 pl-2.5 border-l border-white/10">
+             ${rawList.map(line => {
+               const text = String(line);
+               const isUrl = /https?:\/\//i.test(text);
+               return `<li class="text-[11px] text-zinc-400 leading-relaxed ${isUrl ? "break-all" : "break-words"}">- ${esc(text)}</li>`;
+             }).join("")}
+           </ul>`
+        : "";
+
       return `
       <li class="rounded-lg bg-[#09090b] border border-white/10 px-3 py-2.5">
-        <div class="text-xs font-medium text-zinc-100 break-words">${esc(it.title)}</div>
-        ${it.detail ? `<div class="text-[11px] text-zinc-400 mt-0.5 ${wrapCls}">${esc(it.detail)}</div>` : ""}
+        <div class="text-xs font-semibold text-zinc-100 break-words">${esc(it.title)}</div>
+        ${impactHtml}
+        ${listHtml}
       </li>`;
     }).join("");
     return `
@@ -1074,16 +1128,46 @@
     ];
     const addSec = (heading, arr) => {
       lines.push(`## ${heading} (${(arr || []).length})`);
+      lines.push("");
       if (!arr || !arr.length) {
         lines.push(`- Không có mục nào.`);
-      } else {
-        arr.forEach(it => lines.push(`- **${it.title}**${it.detail ? ` — ${it.detail}` : ""}`));
+        lines.push("");
+        return;
       }
-      lines.push("");
+      arr.forEach(it => {
+        lines.push(`### ${it.title}`);
+        const impact = (it.impact || "").trim();
+        const itemList = Array.isArray(it.items) ? it.items.filter(Boolean) : [];
+        if (impact) {
+          lines.push(`- **Giải thích & hướng xử lý**: ${impact}`);
+        } else if (!itemList.length && it.detail) {
+          lines.push(`- **Chi tiết**: ${it.detail}`);
+        }
+        if (itemList.length) {
+          lines.push(`- **Danh sách vị trí / chi tiết**:`);
+          itemList.forEach(line => lines.push(`  - ${line}`));
+        }
+        lines.push("");
+      });
     };
     addSec("Nghiêm trọng (Critical)", a.critical);
     addSec("Cảnh báo (Warning)", a.warning);
     addSec("Đạt chuẩn (Passed)", a.passed);
+
+    if (a.visual_review) {
+      lines.push(`## Đánh giá giao diện - AI Vision (UI/UX: ${Number(a.visual_review.ux_score || 0)}/100)`);
+      lines.push("");
+      if (a.visual_review.summary) {
+        lines.push(`- **Tổng quan**: ${a.visual_review.summary}`);
+      }
+      const vFindings = a.visual_review.findings || [];
+      if (vFindings.length) {
+        vFindings.forEach(f => {
+          lines.push(`- **[${f.severity || "Gợi ý"} - ${f.device || "Cả hai"}] ${f.title || "Ghi nhận UI/UX"}**: ${f.detail || ""}`);
+        });
+      }
+      lines.push("");
+    }
     return lines.join("\n");
   }
 
@@ -1130,7 +1214,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-2 text-xs font-semibold text-zinc-100">
             <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
-            <span>✨ Đánh giá giao diện (AI Vision)</span>
+            <span>Đánh giá giao diện (AI Vision)</span>
           </div>
           <div class="flex items-center gap-2">
             ${vr.model_used ? `<span class="text-[11px] text-zinc-500">${esc(vr.model_used)}</span>` : ""}
@@ -1148,7 +1232,7 @@
       <div class="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5">
         <div class="flex items-center gap-2 text-xs font-semibold text-rose-300 mb-1">
           <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
-          <span>✨ Đánh giá giao diện (AI Vision) — Thất bại</span>
+          <span>Đánh giá giao diện (AI Vision) - Thất bại</span>
         </div>
         <p class="text-xs text-rose-200/90 leading-relaxed break-words">${esc(msg || "Không thể phân tích ảnh lúc này.")}</p>
       </div>
@@ -1189,6 +1273,13 @@
     });
   }
 
+  function closeAuditPanel() {
+    qaPanelClosed = true;
+    selectedAuditId = null;
+    renderAuditHistory();
+    renderActiveAudit(null);
+  }
+
   function renderActiveAudit(a) {
     const wrap = $("qa-report-wrap");
     if (!a) {
@@ -1211,33 +1302,37 @@
     wrap.innerHTML = `
       <div class="card p-5">
         <div class="flex flex-col md:flex-row md:items-center gap-4 pb-4 border-b border-white/10">
-          <div class="flex items-center gap-4 min-w-0">
-            <div class="relative w-20 h-20 shrink-0">
-              <svg viewBox="0 0 80 80" class="w-20 h-20 -rotate-90">
-                <circle cx="40" cy="40" r="${radius}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6"/>
-                <circle cx="40" cy="40" r="${radius}" fill="none" stroke="${tone.stroke}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
-              </svg>
-              <div class="absolute inset-0 flex flex-col items-center justify-center">
-                <span class="text-xl font-semibold text-zinc-50 tabular-nums">${a.health_score}</span>
-                <span class="text-[10px] text-zinc-500">/100</span>
+          <div class="flex items-start justify-between gap-3 min-w-0 flex-1">
+            <div class="flex items-center gap-4 min-w-0">
+              <div class="relative w-20 h-20 shrink-0">
+                <svg viewBox="0 0 80 80" class="w-20 h-20 -rotate-90">
+                  <circle cx="40" cy="40" r="${radius}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6"/>
+                  <circle cx="40" cy="40" r="${radius}" fill="none" stroke="${tone.stroke}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span class="text-xl font-semibold text-zinc-50 tabular-nums">${a.health_score}</span>
+                  <span class="text-[10px] text-zinc-500">/100</span>
+                </div>
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <a href="${esc(a.final_url || a.url)}" target="_blank" rel="noopener" class="text-sm font-semibold text-zinc-50 hover:underline break-all">${esc(a.final_url || a.url)}</a>
+                  <span class="badge ${tone.text}">${tone.label}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-zinc-400 tabular-nums">
+                  <span class="inline-flex items-center gap-1"><i data-lucide="gauge" class="w-3.5 h-3.5 text-zinc-500"></i>${fmtMs(a.load_time_ms)} ms</span>
+                  <span class="inline-flex items-center gap-1"><i data-lucide="server" class="w-3.5 h-3.5 text-zinc-500"></i>HTTP ${a.http_status || 200}</span>
+                  <span class="inline-flex items-center gap-1"><i data-lucide="smartphone" class="w-3.5 h-3.5 ${a.mobile_overflow ? "text-rose-400" : "text-emerald-400"}"></i>${a.mobile_overflow ? `Tràn ngang +${a.mobile_overflow_px || 0}px` : "Mobile chuẩn"}</span>
+                  <span class="inline-flex items-center gap-1 text-zinc-500"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${esc(a.created_at || "")}</span>
+                </div>
               </div>
             </div>
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <a href="${esc(a.final_url || a.url)}" target="_blank" rel="noopener" class="text-sm font-semibold text-zinc-50 hover:underline break-all">${esc(a.final_url || a.url)}</a>
-                <span class="badge ${tone.text}">${tone.label}</span>
-              </div>
-              <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-zinc-400 tabular-nums">
-                <span class="inline-flex items-center gap-1"><i data-lucide="gauge" class="w-3.5 h-3.5 text-zinc-500"></i>${fmtMs(a.load_time_ms)} ms</span>
-                <span class="inline-flex items-center gap-1"><i data-lucide="server" class="w-3.5 h-3.5 text-zinc-500"></i>HTTP ${a.http_status || 200}</span>
-                <span class="inline-flex items-center gap-1"><i data-lucide="smartphone" class="w-3.5 h-3.5 ${a.mobile_overflow ? "text-rose-400" : "text-emerald-400"}"></i>${a.mobile_overflow ? `Tràn ngang +${a.mobile_overflow_px || 0}px` : "Mobile chuẩn"}</span>
-                <span class="inline-flex items-center gap-1 text-zinc-500"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${esc(a.created_at || "")}</span>
-              </div>
-            </div>
+            <button type="button" id="qa-close-report" aria-label="Đóng xem trước" title="Đóng xem trước" class="w-8 h-8 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex md:hidden items-center justify-center transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
           <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto md:ml-auto shrink-0">
-            <button type="button" id="qa-visual-review-btn" class="btn flex-1 sm:flex-initial justify-center px-3 py-2 text-xs whitespace-nowrap"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i><span>${a.visual_review ? "AI Soi lại UI/UX" : "✨ AI Soi UI/UX"}</span></button>
+            <button type="button" id="qa-visual-review-btn" class="btn flex-1 sm:flex-initial justify-center px-3 py-2 text-xs whitespace-nowrap"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i><span>${a.visual_review ? "AI Soi lại UI/UX" : "AI Soi UI/UX"}</span></button>
             <button type="button" id="qa-export-md" class="btn flex-1 sm:flex-initial justify-center px-3 py-2 text-xs whitespace-nowrap"><i data-lucide="file-down" class="w-3.5 h-3.5"></i>Xuất báo cáo (.md)</button>
+            <button type="button" id="qa-close-report-desk" aria-label="Đóng xem trước" title="Đóng xem trước" class="w-8 h-8 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 hidden md:flex items-center justify-center transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
         </div>
 
@@ -1263,6 +1358,8 @@
       </div>
     `;
     wrap.classList.remove("hidden");
+    $("qa-close-report").addEventListener("click", closeAuditPanel);
+    $("qa-close-report-desk").addEventListener("click", closeAuditPanel);
     $("qa-export-md").addEventListener("click", () => downloadMarkdown(a));
     wrap.querySelectorAll(".qa-shot-btn").forEach(btn => {
       btn.addEventListener("click", () => switchAuditPreview(btn.dataset.shot, a));
@@ -1304,7 +1401,7 @@
         const curBtn = $("qa-visual-review-btn");
         if (curBtn) {
           curBtn.disabled = false;
-          curBtn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i><span>${a.visual_review ? "AI Soi lại UI/UX" : "✨ AI Soi UI/UX"}</span>`;
+          curBtn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i><span>${a.visual_review ? "AI Soi lại UI/UX" : "AI Soi UI/UX"}</span>`;
         }
         refreshIcons();
       }
@@ -1317,7 +1414,8 @@
     $("qa-empty").classList.toggle("hidden", auditsCache.length > 0);
     box.innerHTML = auditsCache.map(a => {
       const tone = scoreTone(a.health_score);
-      const selected = a.id === selectedAuditId ? "border-white/30 bg-white/[0.03]" : "";
+      const isSelected = a.id === selectedAuditId;
+      const selected = isSelected ? "border-zinc-600 bg-zinc-900/90" : "";
       const hasIssues = Boolean(a.critical_count || a.warning_count);
       const bothIssues = Boolean(a.critical_count && a.warning_count);
       return `
@@ -1325,7 +1423,10 @@
           <div class="flex items-center gap-3 min-w-0 flex-1">
             <div class="w-10 h-10 rounded-lg border border-white/10 bg-[#09090b] flex items-center justify-center font-semibold text-sm tabular-nums shrink-0 ${tone.text}">${a.health_score}</div>
             <div class="min-w-0">
-              <div class="text-sm font-medium text-zinc-100 truncate">${esc(a.url)}</div>
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="text-sm font-medium text-zinc-100 truncate">${esc(a.url)}</div>
+                ${isSelected ? `<span class="badge border-zinc-600 bg-zinc-800 text-zinc-100 shrink-0"><span class="dot bg-emerald-400"></span>Đang xem</span>` : ""}
+              </div>
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-zinc-500 tabular-nums">
                 <span>${esc(a.created_at || "")}</span>
                 <span>•</span>
@@ -1347,7 +1448,7 @@
     refreshIcons();
   }
 
-  async function loadAudits() {
+  async function loadAudits(silent = false) {
     try {
       const data = await api("/api/audits");
       auditsCache = data.audits || [];
@@ -1355,14 +1456,17 @@
       $("qa-st-avg").textContent = data.stats.avg_score;
       $("qa-st-crit").textContent = data.stats.critical;
       $("qa-st-warn").textContent = data.stats.warning;
-      if (auditsCache.length && !auditsCache.some(x => x.id === selectedAuditId)) {
+      if (!auditsCache.length) {
+        selectedAuditId = null;
+      } else if (!qaPanelClosed && !auditsCache.some(x => x.id === selectedAuditId)) {
         selectedAuditId = auditsCache[0].id;
+      } else if (selectedAuditId && !auditsCache.some(x => x.id === selectedAuditId)) {
+        selectedAuditId = null;
       }
-      if (!auditsCache.length) selectedAuditId = null;
       renderAuditHistory();
       renderActiveAudit(auditsCache.find(x => x.id === selectedAuditId) || null);
     } catch (err) {
-      toast("Lỗi tải lịch sử QA: " + err.message);
+      if (!silent) toast("Lỗi tải lịch sử QA: " + err.message);
     }
   }
 
@@ -1395,6 +1499,11 @@
       return;
     }
 
+    if (selectedAuditId === id && !$("qa-report-wrap").classList.contains("hidden")) {
+      closeAuditPanel();
+      return;
+    }
+    qaPanelClosed = false;
     selectedAuditId = id;
     renderAuditHistory();
     renderActiveAudit(item);
@@ -1421,8 +1530,9 @@
       const res = await api(
         "/api/audit",
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: rawUrl }) },
-        65000
+        120000
       );
+      qaPanelClosed = false;
       selectedAuditId = res.audit.id;
       $("qa-status-line").textContent = `Hoàn tất • Điểm ${res.audit.health_score}/100`;
       toast(`Hoàn tất kiểm thử • Điểm ${res.audit.health_score}/100`);
@@ -1661,6 +1771,7 @@
   });
 
   function closeDocResultPanel() {
+    docPanelClosed = true;
     selectedDocId = null;
     selectedBatchId = null;
     selectedBatchChildId = null;
@@ -1675,7 +1786,7 @@
            ${fieldEntries.map(([k, v]) => `
              <div class="rounded-lg bg-[#09090b] border border-white/10 p-3">
                <div class="text-[11px] text-zinc-500 break-words">${esc(k)}</div>
-               <div class="text-xs font-medium text-zinc-100 mt-1 break-words">${esc(v || "—")}</div>
+               <div class="text-xs font-medium text-zinc-100 mt-1 break-words">${esc(v || "-")}</div>
              </div>
            `).join("")}
          </div>`
@@ -1714,7 +1825,7 @@
                 ${d.model_used ? `<span class="badge text-zinc-300"><i data-lucide="cpu" class="w-3 h-3"></i>${esc(d.model_used)}</span>` : ""}
                 ${docStatusBadge(d.doc_status)}
               </div>
-              <button type="button" id="${closeBtnId}" aria-label="Đóng" class="btn px-2 py-1 text-sm leading-none md:hidden shrink-0">×</button>
+              <button type="button" id="${closeBtnId}" aria-label="Đóng xem trước" title="Đóng xem trước" class="w-8 h-8 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex md:hidden items-center justify-center transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1.5 text-xs text-zinc-500">
               <span class="break-words">${esc(d.filename)}</span>
@@ -1726,7 +1837,7 @@
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full md:w-auto">
             <button type="button" id="${copyBtnId}" class="btn w-full sm:w-auto justify-center px-3 py-2 text-xs"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy tóm tắt</button>
             <button type="button" id="${xlsxBtnId}" class="btn w-full sm:w-auto justify-center px-3 py-2 text-xs"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-400"></i>Xuất Excel (.xlsx)</button>
-            <button type="button" id="${closeBtnId}-desk" aria-label="Đóng" class="btn px-2.5 py-2 text-sm leading-none hidden md:inline-flex shrink-0">×</button>
+            <button type="button" id="${closeBtnId}-desk" aria-label="Đóng xem trước" title="Đóng xem trước" class="w-8 h-8 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 hidden md:flex items-center justify-center transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
         </div>
         ${fieldsHtml}
@@ -1787,11 +1898,11 @@
               <h3 class="text-base font-semibold text-zinc-50 break-words">${esc(heading)}</h3>
               <p class="text-xs text-zinc-500 mt-1">Bấm vào từng dòng hợp lệ bên dưới để xem chi tiết trực quan.</p>
             </div>
-            <button type="button" id="doc-close-batch" aria-label="Đóng" class="btn px-2 py-1 text-sm leading-none sm:hidden shrink-0">×</button>
+            <button type="button" id="doc-close-batch" aria-label="Đóng xem trước" title="Đóng xem trước" class="w-8 h-8 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 flex sm:hidden items-center justify-center transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
           <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto">
             ${idsParam ? `<button type="button" id="doc-export-batch" class="cta w-full sm:w-auto justify-center h-9 px-3.5 text-xs"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>Xuất Excel gộp lô này (.xlsx)</button>` : ""}
-            <button type="button" id="doc-close-batch-desk" aria-label="Đóng" class="btn px-2.5 h-9 text-sm leading-none hidden sm:inline-flex shrink-0">×</button>
+            <button type="button" id="doc-close-batch-desk" aria-label="Đóng xem trước" title="Đóng xem trước" class="w-8 h-8 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 hidden sm:flex items-center justify-center transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
         </div>
         <div class="mt-4 overflow-x-auto rounded-xl border border-white/10">
@@ -1812,18 +1923,18 @@
                       <td class="px-3 py-2.5 font-medium text-rose-200 break-words">${esc(d.filename)}</td>
                       <td class="px-3 py-2.5 whitespace-nowrap"><span class="badge text-rose-300 border-rose-500/30 bg-rose-500/10"><span class="dot bg-rose-400"></span>Lỗi xử lý</span></td>
                       <td class="px-3 py-2.5 text-rose-300 break-words">${esc(d.reason || "Không thể trích xuất")}</td>
-                      <td class="px-3 py-2.5 text-zinc-500 whitespace-nowrap">—</td>
+                      <td class="px-3 py-2.5 text-zinc-500 whitespace-nowrap">-</td>
                     </tr>
                   `;
                 }
-                const total = (d.fields && d.fields["Tổng tiền"]) ? `Tổng tiền: ${d.fields["Tổng tiền"]}` : (d.summary || "—");
+                const total = (d.fields && d.fields["Tổng tiền"]) ? `Tổng tiền: ${d.fields["Tổng tiền"]}` : (d.summary || "-");
                 const isSel = d.id === selectedBatchChildId ? "bg-white/[0.05]" : "";
                 return `
                   <tr class="hover:bg-white/[0.03] cursor-pointer transition ${isSel}" data-batch-child-id="${d.id}">
                     <td class="px-3 py-2.5 font-medium text-zinc-100 break-words">${esc(d.title || d.filename)}</td>
                     <td class="px-3 py-2.5 whitespace-nowrap">${docStatusBadge(d.doc_status)}</td>
                     <td class="px-3 py-2.5 text-zinc-300 break-words">${esc(total)}</td>
-                    <td class="px-3 py-2.5 text-zinc-400 whitespace-nowrap">${esc(d.model_used || "—")}</td>
+                    <td class="px-3 py-2.5 text-zinc-400 whitespace-nowrap">${esc(d.model_used || "-")}</td>
                   </tr>
                 `;
               }).join("")}
@@ -1907,7 +2018,8 @@
     box.innerHTML = entries.map(entry => {
       if (entry.isBatch) {
         const docs = entry.docs;
-        const selected = entry.batchId === selectedBatchId ? "border-white/30 bg-white/[0.03]" : "";
+        const isSelected = entry.batchId === selectedBatchId;
+        const selected = isSelected ? "border-zinc-600 bg-zinc-900/90" : "";
         const title = entry.batchName || `Lô gộp (${docs.length} tài liệu)`;
         const validCount = docs.filter(x => x.doc_status !== "Sai loại tài liệu").length;
         const invalidCount = docs.length - validCount;
@@ -1917,7 +2029,10 @@
             <div class="flex items-center gap-3 min-w-0 flex-1">
               <div class="w-10 h-10 rounded-lg border border-sky-500/25 bg-sky-500/10 flex items-center justify-center text-sky-400 shrink-0"><i data-lucide="folder-kanban" class="w-4 h-4"></i></div>
               <div class="min-w-0">
-                <div class="text-sm font-medium text-zinc-100 truncate">${esc(title)}</div>
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="text-sm font-medium text-zinc-100 truncate">${esc(title)}</div>
+                  ${isSelected ? `<span class="badge border-zinc-600 bg-zinc-800 text-zinc-100 shrink-0"><span class="dot bg-emerald-400"></span>Đang xem</span>` : ""}
+                </div>
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-zinc-500 tabular-nums">
                   <span>${esc(entry.created_at || "")}</span>
                   <span class="hidden sm:inline">•</span>
@@ -1934,13 +2049,17 @@
         `;
       }
       const d = entry.doc;
-      const selected = d.id === selectedDocId ? "border-white/30 bg-white/[0.03]" : "";
+      const isSelected = d.id === selectedDocId;
+      const selected = isSelected ? "border-zinc-600 bg-zinc-900/90" : "";
       return `
         <article class="card p-3.5 flex flex-wrap items-center justify-between gap-3 hover:border-white/20 transition cursor-pointer ${selected}" data-doc-id="${d.id}">
           <div class="flex items-center gap-3 min-w-0 flex-1">
             <div class="w-10 h-10 rounded-lg border border-white/10 bg-[#09090b] flex items-center justify-center text-xs font-semibold uppercase text-zinc-300 shrink-0">${esc(d.file_type)}</div>
             <div class="min-w-0">
-              <div class="text-sm font-medium text-zinc-100 truncate">${esc(d.title || d.filename)}</div>
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="text-sm font-medium text-zinc-100 truncate">${esc(d.title || d.filename)}</div>
+                ${isSelected ? `<span class="badge border-zinc-600 bg-zinc-800 text-zinc-100 shrink-0"><span class="dot bg-emerald-400"></span>Đang xem</span>` : ""}
+              </div>
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-zinc-500 tabular-nums">
                 <span>${esc(DOC_MODE_LABELS[d.doc_mode] || d.doc_mode)}</span>
                 <span class="hidden sm:inline">•</span>
@@ -1960,7 +2079,7 @@
     refreshIcons();
   }
 
-  async function loadDocs(skipActiveRender = false) {
+  async function loadDocs(skipActiveRender = false, silent = false) {
     try {
       const data = await api("/api/documents");
       docsCache = data.documents || [];
@@ -1972,7 +2091,7 @@
         selectedDocId = null;
         selectedBatchId = null;
         selectedBatchChildId = null;
-      } else if (!selectedBatchId && !docsCache.some(x => x.id === selectedDocId)) {
+      } else if (!docPanelClosed && !selectedBatchId && !docsCache.some(x => x.id === selectedDocId)) {
         const first = docsCache[0];
         if (first.batch_id) {
           selectedBatchId = first.batch_id;
@@ -1980,6 +2099,8 @@
         } else {
           selectedDocId = first.id;
         }
+      } else if (selectedDocId && !docsCache.some(x => x.id === selectedDocId)) {
+        selectedDocId = null;
       }
       renderDocHistory();
       if (!skipActiveRender) {
@@ -1996,7 +2117,7 @@
         }
       }
     } catch (err) {
-      toast("Lỗi tải lịch sử Docs AI: " + err.message);
+      if (!silent) toast("Lỗi tải lịch sử Docs AI: " + err.message);
     }
   }
 
@@ -2032,12 +2153,10 @@
         return;
       }
       if (selectedBatchId === bid && !$("doc-result-wrap").classList.contains("hidden")) {
-        selectedBatchId = null;
-        selectedBatchChildId = null;
-        renderDocHistory();
-        renderActiveDoc(null);
+        closeDocResultPanel();
         return;
       }
+      docPanelClosed = false;
       selectedDocId = null;
       selectedBatchId = bid;
       selectedBatchChildId = null;
@@ -2074,11 +2193,10 @@
       return;
     }
     if (selectedDocId === id && !$("doc-result-wrap").classList.contains("hidden")) {
-      selectedDocId = null;
-      renderDocHistory();
-      renderActiveDoc(null);
+      closeDocResultPanel();
       return;
     }
+    docPanelClosed = false;
     selectedBatchId = null;
     selectedBatchChildId = null;
     selectedDocId = id;
@@ -2163,6 +2281,7 @@
       $("doc-file").value = "";
       renderSelectedFiles();
 
+      docPanelClosed = false;
       if (isBatchMerge) {
         selectedDocId = null;
         selectedBatchId = okCount > 0 ? batchId : null;
@@ -2215,29 +2334,34 @@
     if (v.is_viral) badges.push('<span class="badge"><span class="dot bg-orange-400"></span>Viral</span>');
     if (v.is_pain) badges.push('<span class="badge"><span class="dot bg-amber-300"></span>Nỗi đau</span>');
     if (v.sent) badges.push('<span class="badge"><span class="dot bg-sky-400"></span>Đã gửi Telegram</span>');
-    const views = v.views_text ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="eye" class="w-3.5 h-3.5 text-zinc-500"></i>${esc(fmtCompact(v.views_text))}</span>` : "";
-    const cmts = v.comments_count ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="message-circle" class="w-3.5 h-3.5 text-zinc-500"></i>${esc(fmtCompact(v.comments_count))}</span>` : "";
-    const link = v.video_url ? `<a href="${esc(v.video_url)}" target="_blank" rel="noopener" class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Bài gốc</a>` : "";
+    const views = v.views_text ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="eye" class="w-3.5 h-3.5 text-zinc-500"></i>${esc(formatCompactNumber(v.views_text))}</span>` : "";
+    const cmts = v.comments_count ? `<span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="message-circle" class="w-3.5 h-3.5 text-zinc-500"></i>${esc(formatCompactNumber(v.comments_count))}</span>` : "";
+    const link = v.video_url ? `<a href="${esc(v.video_url)}" target="_blank" rel="noopener" class="btn justify-center sm:justify-start whitespace-nowrap px-2.5 py-2 sm:py-1.5 text-xs md:px-3 md:text-sm gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Bài gốc</a>` : "";
     return `
     <article class="card p-4 hover:border-white/20 transition" data-id="${v.id}">
-      <div class="flex flex-wrap items-center gap-2 mb-2">
-        <span class="font-medium text-zinc-50 break-words min-w-0">@${esc(v.author || "unknown")}</span>
-        <span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>${esc(fmtCompact(v.likes))}</span>
-        ${cmts}${views}${badges.join(" ")}
-        <span class="ml-auto text-xs text-zinc-600 tabular-nums">${esc(v.created_at || "")}</span>
+      <div class="flex items-start justify-between gap-2 mb-2">
+        <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+          <span class="font-medium text-zinc-50 break-words min-w-0">@${esc(v.author || "unknown")}</span>
+          <span class="inline-flex items-center gap-1 text-sm text-zinc-400 tabular-nums"><i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>${esc(formatCompactNumber(v.likes))}</span>
+          ${cmts}${views}${badges.join(" ")}
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="text-xs text-zinc-600 tabular-nums">${esc(v.created_at || "")}</span>
+          <button type="button" class="sm:hidden btn btn-danger px-2 py-1.5 text-xs" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
       </div>
       <p class="clamp-6 whitespace-pre-line break-words text-sm text-zinc-300 leading-relaxed">${esc(v.description)}</p>
-      <div class="flex flex-wrap items-center gap-2 mt-3">
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 mt-3">
         ${link}
-        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
-        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="video"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Làm video</button>
-        <button class="btn whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${v.sent ? "Gửi lại" : "Gửi Telegram"}</button>
-        <button class="btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
+        <button type="button" class="btn justify-center sm:justify-start whitespace-nowrap px-2.5 py-2 sm:py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Copy /remix</button>
+        <button type="button" class="btn justify-center sm:justify-start whitespace-nowrap px-2.5 py-2 sm:py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="video"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Làm video</button>
+        <button type="button" class="btn justify-center sm:justify-start whitespace-nowrap px-2.5 py-2 sm:py-1.5 text-xs md:px-3 md:text-sm gap-1.5" data-act="send"><i data-lucide="send" class="w-3.5 h-3.5"></i>${v.sent ? "Gửi lại" : "Gửi Telegram"}</button>
+        <button type="button" class="hidden sm:inline-flex btn btn-danger whitespace-nowrap px-2.5 py-1.5 text-xs md:px-3 md:text-sm gap-1.5 sm:ml-auto" data-act="del" aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span class="hidden md:inline">Xóa</span></button>
       </div>
     </article>`;
   }
 
-  async function loadTikTok() {
+  async function loadTikTok(silent = false) {
     try {
       const data = await api(`/api/tiktok/videos?${ttQuery()}`);
       ttCache = data.videos;
@@ -2248,7 +2372,7 @@
       $("tt-list").innerHTML = ttCache.map(ttCardHtml).join("");
       $("tt-empty").classList.toggle("hidden", ttCache.length > 0);
       refreshIcons();
-    } catch (err) { toast("Lỗi: " + err.message); }
+    } catch (err) { if (!silent) toast("Lỗi: " + err.message); }
   }
 
   $("tt-list").addEventListener("click", async (e) => {
@@ -2339,7 +2463,7 @@
     };
     try {
       await api("/api/tiktok/hunt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      toast(body.show_browser ? "Đã bắt đầu săn — Chrome sẽ tự mở" : "Đã bắt đầu săn (chạy ngầm)");
+      toast(body.show_browser ? "Đã bắt đầu săn - Chrome sẽ tự mở" : "Đã bắt đầu săn (chạy ngầm)");
       pollTikTokStatus();
     } catch (err) { toast("Lỗi: " + err.message); }
   });
@@ -2363,7 +2487,7 @@
       $("tt-progress-pct").textContent = pct + "%";
       $("tt-progress-bar").style.width = pct + "%";
       $("tt-status-line").textContent = s.is_running ? "Đang chạy tiến trình săn..." : (s.progress_text || "Sẵn sàng");
-      if (ttWasRunning && !s.is_running && s.error) toast(s.error.length > 90 ? "Lỗi TikTok — xem chi tiết bên dưới thanh săn" : "Lỗi: " + s.error);
+      if (ttWasRunning && !s.is_running && s.error) toast(s.error.length > 90 ? "Lỗi TikTok - xem chi tiết bên dưới thanh săn" : "Lỗi: " + s.error);
       if (s.is_running || ttWasRunning) await loadTikTok();
       ttWasRunning = s.is_running;
     } catch (e) { /* bỏ qua lỗi mạng tạm thời */ }
@@ -2373,6 +2497,7 @@
   let vsRunning = false;
   let vsCache = [];
   let vsCurrent = null;
+  let activeVideoId = null;
   let vsProductFiles = [];
   let vsCanShare = false;
   try {
@@ -2398,7 +2523,7 @@
     }
     wrap.innerHTML = vsProductFiles.map((item, idx) => `
       <div class="relative w-14 h-14 rounded-lg bg-[#09090b] border border-white/15 overflow-hidden shrink-0">
-        <img src="${item.url}" alt="${esc(item.file.name)}" class="w-full h-full object-contain p-0.5 block">
+        <img src="${item.url}" alt="${esc(item.file.name)}" class="w-full h-full object-cover block">
         <button type="button" data-vs-rm-img="${idx}" ${vsRunning ? "disabled" : ""} aria-label="Gỡ ảnh" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 hover:bg-rose-600 text-zinc-100 text-[11px] leading-none flex items-center justify-center transition">×</button>
       </div>
     `).join("");
@@ -2464,17 +2589,48 @@
 
   function syncVsListActive() {
     document.querySelectorAll("#vs-list article[data-vid]").forEach(art => {
-      const active = !!(vsCurrent && Number(art.dataset.vid) === vsCurrent.id);
-      art.classList.toggle("border-white/30", active);
-      art.classList.toggle("bg-white/[0.03]", active);
+      const active = !!(activeVideoId && Number(art.dataset.vid) === activeVideoId);
+      art.classList.toggle("border-zinc-600", active);
+      art.classList.toggle("bg-zinc-900/90", active);
+      const viewBtn = art.querySelector('button[data-vact="view"]');
+      if (viewBtn) {
+        viewBtn.classList.toggle("border-zinc-500", active);
+        viewBtn.classList.toggle("bg-zinc-800", active);
+        viewBtn.classList.toggle("text-zinc-50", active);
+        viewBtn.innerHTML = active
+          ? '<i data-lucide="eye" class="w-3.5 h-3.5"></i>Đang xem'
+          : '<i data-lucide="play" class="w-3.5 h-3.5"></i>Xem';
+      }
     });
+    refreshIcons();
   }
+
+  function closeVideoPreview() {
+    showVideo(null);
+  }
+
+  const VS_PLACEHOLDER_AI = 'Dán ý tưởng, bài Threads/TikTok, hoặc URL trang web cần làm video giới thiệu (có thể ghi rõ thời lượng, vd "làm dài 45 giây")...';
+  const VS_PLACEHOLDER_MANUAL = 'Nhập lời thoại chi tiết của bạn (AI sẽ giữ sát nội dung và tự chia cảnh khớp giọng đọc)...';
+
+  function syncVsPlaceholder() {
+    const ta = $("vs-content");
+    if (!ta) return;
+    ta.placeholder = $("vs-ai").checked ? VS_PLACEHOLDER_AI : VS_PLACEHOLDER_MANUAL;
+  }
+
+  $("vs-ai").addEventListener("change", syncVsPlaceholder);
+  syncVsPlaceholder();
 
   function showVideo(v) {
     vsCurrent = v;
-    $("vs-btn-close").classList.toggle("hidden", !v);
+    activeVideoId = v ? v.id : null;
+    const closeBtn = $("vs-btn-close");
+    closeBtn.classList.toggle("invisible", !v);
+    closeBtn.classList.toggle("pointer-events-none", !v);
+    const el = $("vs-video");
     if (!v) {
       releaseVideoEl();
+      el.classList.add("invisible", "pointer-events-none");
       $("vs-director").classList.add("hidden");
       $("vs-revise-text").value = "";
       $("vs-preview-box").classList.add("hidden");
@@ -2482,10 +2638,10 @@
       syncVsListActive();
       return;
     }
-    const el = $("vs-video");
     const sep = v.url.includes("?") ? "&" : "?";
     el.src = `${v.url}${sep}t=${Date.now()}`;
     el.load();
+    el.classList.remove("invisible", "pointer-events-none");
     $("vs-preview-empty").classList.add("hidden");
     $("vs-preview-box").classList.remove("hidden");
     $("vs-meta").textContent = `${Number(v.duration || 0).toFixed(0)} giây • ${v.model_used || ""} • ${v.created_at || ""}`;
@@ -2502,29 +2658,33 @@
       }
     }
     syncVsListActive();
-    refreshIcons();
   }
 
-  $("vs-btn-close").addEventListener("click", () => showVideo(null));
+  $("vs-btn-close").addEventListener("click", closeVideoPreview);
 
   function vsItemHtml(v) {
-    const activeCls = (vsCurrent && vsCurrent.id === v.id) ? "border-white/30 bg-white/[0.03]" : "";
+    const isActive = !!(activeVideoId && activeVideoId === v.id);
+    const activeCls = isActive ? "border-zinc-600 bg-zinc-900/90" : "";
+    const viewBtnCls = isActive ? "border-zinc-500 bg-zinc-800 text-zinc-50" : "";
+    const viewBtnLabel = isActive
+      ? '<i data-lucide="eye" class="w-3.5 h-3.5"></i>Đang xem'
+      : '<i data-lucide="play" class="w-3.5 h-3.5"></i>Xem';
     const delDis = vsRunning ? "disabled" : "";
     return `
-      <article class="card p-3.5 flex flex-wrap items-center justify-between gap-3 transition ${activeCls}" data-vid="${v.id}">
-        <div class="min-w-0 flex-1">
+      <article class="card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${activeCls}" data-vid="${v.id}">
+        <div class="min-w-0 w-full sm:flex-1">
           <div class="text-sm font-medium text-zinc-100 break-words">${esc(v.title || v.filename)}</div>
           <div class="text-xs text-zinc-500 mt-0.5 tabular-nums break-words">${esc(v.created_at || "")} • ${Number(v.duration || 0).toFixed(0)}s • ${esc(v.model_used || "")}</div>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" class="btn px-2.5 py-1.5 text-xs" data-vact="view"><i data-lucide="play" class="w-3.5 h-3.5"></i>Xem</button>
-          <button type="button" class="btn px-2.5 py-1.5 text-xs" data-vact="dl"><i data-lucide="download" class="w-3.5 h-3.5"></i></button>
-          <button type="button" class="btn btn-danger px-2.5 py-1.5 text-xs" data-vact="del" ${delDis} aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        <div class="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+          <button type="button" class="btn flex-1 sm:flex-none justify-center px-2.5 py-2 sm:py-1.5 text-xs ${viewBtnCls}" data-vact="view">${viewBtnLabel}</button>
+          <button type="button" class="btn px-2.5 py-2 sm:py-1.5 text-xs shrink-0" data-vact="dl" aria-label="Tải xuống"><i data-lucide="download" class="w-3.5 h-3.5"></i></button>
+          <button type="button" class="btn btn-danger px-2.5 py-2 sm:py-1.5 text-xs shrink-0" data-vact="del" ${delDis} aria-label="Xóa"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
       </article>`;
   }
 
-  async function loadVideos() {
+  async function loadVideos(silent = false) {
     try {
       const data = await api("/api/video/list");
       vsCache = data.videos || [];
@@ -2532,7 +2692,7 @@
       $("vs-empty").classList.toggle("hidden", vsCache.length > 0);
       if (vsCurrent && !vsCache.some(x => x.id === vsCurrent.id)) showVideo(null);
       refreshIcons();
-    } catch (err) { toast("Lỗi: " + err.message); }
+    } catch (err) { if (!silent) toast("Lỗi: " + err.message); }
   }
 
   function setVsRunning(on, mode = "make") {
@@ -2646,8 +2806,8 @@
     if (!v) return;
     const act = btn.dataset.vact;
     if (act === "view") {
-      if (vsCurrent && vsCurrent.id === id) {
-        showVideo(null);
+      if (activeVideoId === id) {
+        closeVideoPreview();
       } else {
         showVideo(v);
         $("vs-video").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2704,7 +2864,26 @@
   setTabs();
   syncPresets();
   refreshIcons();
-  loadPosts();
+  loadTikTok(true);
+  loadAudits(true);
+  loadDocs(false, true);
+  loadVideos(true);
+  (() => {
+    let scrollHideTimer = null;
+    const docEl = document.documentElement;
+    const onScrollActivity = () => {
+      if (!docEl.classList.contains("is-scrolling")) {
+        docEl.classList.add("is-scrolling");
+      }
+      if (scrollHideTimer) clearTimeout(scrollHideTimer);
+      scrollHideTimer = setTimeout(() => {
+        docEl.classList.remove("is-scrolling");
+        scrollHideTimer = null;
+      }, 800);
+    };
+    window.addEventListener("scroll", onScrollActivity, { passive: true, capture: true });
+  })();
+
   pollStatus();
   setInterval(pollStatus, 2000);
 </script>
