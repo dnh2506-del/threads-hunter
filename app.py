@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import threading
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -32,15 +33,23 @@ from platforms.web_auditor import (
     run_visual_review,
 )
 from core.video_maker import (
+    ALLOWED_BGM_EXTS,
+    ALLOWED_VIDEO_EXTS,
+    MAX_BGM_FILE_BYTES,
+    MAX_CLIP_FILE_BYTES,
+    MAX_MONTAGE_CLIPS,
     MAX_PRODUCT_IMAGES,
+    MAX_TOTAL_CLIPS_BYTES,
+    MIN_MONTAGE_CLIPS,
     UPLOADS_DIR,
     VIDEOS_DIR,
+    _cleanup_dir,
     clear_video_files,
     safe_video_path,
     save_product_image,
     scene_summary,
 )
-from platforms.video_studio import create_video, parse_storyboard, revise_video
+from platforms.video_studio import auto_edit_clip, create_video, parse_storyboard, revise_video
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -644,18 +653,44 @@ def _serialize_video(row: dict[str, Any]) -> dict[str, Any]:
         slides = json.loads(row.get("slides_json") or "[]")
     except Exception:
         slides = []
+    board = parse_storyboard(row.get("storyboard_json"))
+    raw_voice = str(row.get("voice") or "")
+    raw_model = str(row.get("model_used") or "")
+    is_auto_edit = (
+        raw_voice.startswith("auto_edit")
+        or raw_model.lower().startswith("auto_edit")
+        or raw_model.lower().startswith("auto-edit")
+    )
+    style = "auto_edit" if is_auto_edit else ((board or {}).get("theme") or "ai_motion")
+    aspect_ratio = "9:16"
+    if is_auto_edit and ":" in raw_voice:
+        tail = raw_voice.split(":", 1)[1]
+        if tail in ("16:9", "9:16"):
+            aspect_ratio = tail
+    display_model = raw_model
+    if is_auto_edit:
+        if "edge-tts" in raw_model.lower():
+            display_model = "Edge-TTS + FFmpeg"
+        elif "montage" in raw_model.lower():
+            display_model = "FFmpeg Montage"
+        else:
+            display_model = "Auto-Edit"
     return {
         "id": row["id"],
         "filename": row["filename"],
         "url": f"/static/videos/{row['filename']}",
         "download_url": f"/api/video/download/{row['filename']}",
         "title": row.get("title") or "",
-        "voice": row.get("voice") or "",
-        "model_used": row.get("model_used") or "",
+        "voice": raw_voice,
+        "style": style,
+        "aspect_ratio": aspect_ratio,
+        "is_auto_edit": is_auto_edit,
+        "model_used": display_model,
         "voice_script": row.get("voice_script") or "",
         "slides": slides,
-        "storyboard": parse_storyboard(row.get("storyboard_json")),
-        "scene_summary": scene_summary(parse_storyboard(row.get("storyboard_json")) or {}),
+        "storyboard": None if is_auto_edit else board,
+        "scene_summary": "" if is_auto_edit else scene_summary(board or {}),
+        "revision_history": [] if is_auto_edit else ((board or {}).get("revision_history") or []),
         "duration": row.get("duration_sec") or 0,
         "created_at": _format_vn_time(row.get("created_at")),
     }
@@ -719,6 +754,8 @@ async def api_video_revise(req: VideoReviseRequest) -> dict[str, Any]:
         old = storage.get_video(req.video_id)
     if not old:
         raise HTTPException(status_code=404, detail="Không tìm thấy video.")
+    if str(old.get("voice") or "").startswith("auto_edit") or str(old.get("model_used") or "").lower().startswith("auto_edit"):
+        raise HTTPException(status_code=400, detail="Video Auto-Edit Clip không dùng Storyboard nên không áp dụng Chat Đạo diễn.")
     old_board = parse_storyboard(old.get("storyboard_json"))
     if not old_board:
         raise HTTPException(status_code=400, detail="Video đời cũ chưa có storyboard, hãy tạo video mới để chỉnh sửa.")
@@ -737,6 +774,140 @@ async def api_video_revise(req: VideoReviseRequest) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Sửa video thất bại: {exc}") from exc
     finally:
+        with _video_lock:
+            _video_running = False
+
+
+async def _close_uploads(files: list[UploadFile | None]) -> None:
+    for f in files:
+        if f is not None:
+            try:
+                await f.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+async def _stream_upload_to_path(upload: UploadFile, dst: Path, max_bytes: int, label: str) -> int:
+    written = 0
+    with open(dst, "wb") as out_fh:
+        while True:
+            chunk = await upload.read(1024 * 1024)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > max_bytes:
+                max_mb = max_bytes // (1024 * 1024)
+                raise ValueError(f"{label} vượt quá giới hạn tối đa {max_mb} MB.")
+            await asyncio.to_thread(out_fh.write, chunk)
+    return written
+
+
+@app.post("/api/video/auto-edit")
+async def api_video_auto_edit(
+    clips: list[UploadFile] = File(...),
+    bgm: UploadFile | None = File(None),
+    aspect_ratio: str = Form("16:9"),
+    clip_duration: float = Form(4.5),
+    transition: str = Form("fade"),
+    original_audio_mode: str = Form("keep_first"),
+    opening_title: str = Form(""),
+    middle_caption: str = Form(""),
+    closing_title: str = Form(""),
+    voiceover_text: str = Form(""),
+    voice_gender: str = Form("female"),
+) -> dict[str, Any]:
+    global _video_running
+    valid_clips = [c for c in (clips or []) if c is not None and (c.filename or "").strip()]
+    if len(valid_clips) < MIN_MONTAGE_CLIPS or len(valid_clips) > MAX_MONTAGE_CLIPS:
+        await _close_uploads([*(clips or []), bgm])
+        raise HTTPException(
+            status_code=400,
+            detail=f"Vui lòng chọn từ {MIN_MONTAGE_CLIPS} đến {MAX_MONTAGE_CLIPS} video clip nguồn (.mp4, .mov, .webm).",
+        )
+
+    for c in valid_clips:
+        c_ext = Path(os.path.basename(c.filename or "")).suffix.lower()
+        if c_ext not in ALLOWED_VIDEO_EXTS:
+            await _close_uploads([*(clips or []), bgm])
+            raise HTTPException(
+                status_code=400,
+                detail=f"Clip '{os.path.basename(c.filename or '')}' không đúng định dạng (.mp4, .mov, .webm).",
+            )
+
+    has_bgm_upload = bgm is not None and bool((bgm.filename or "").strip())
+    bgm_ext = ""
+    if has_bgm_upload and bgm is not None:
+        bgm_ext = Path(os.path.basename(bgm.filename or "")).suffix.lower()
+        if bgm_ext not in ALLOWED_BGM_EXTS:
+            await _close_uploads([*(clips or []), bgm])
+            raise HTTPException(
+                status_code=400,
+                detail="File nhạc nền chỉ hỗ trợ định dạng .mp3, .wav hoặc .m4a.",
+            )
+
+    with _video_lock:
+        if _video_running:
+            await _close_uploads([*(clips or []), bgm])
+            raise HTTPException(
+                status_code=409,
+                detail="Đang có một video đang được dựng, vui lòng đợi hoàn tất.",
+            )
+        _video_running = True
+
+    work_dir = VIDEOS_DIR / f"tmp_ae_{uuid.uuid4().hex[:10]}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        clip_entries: list[tuple[Path, str]] = []
+        total_clip_bytes = 0
+        try:
+            for idx, up_clip in enumerate(valid_clips):
+                orig_name = os.path.basename(up_clip.filename or f"clip_{idx + 1}.mp4")
+                ext = Path(orig_name).suffix.lower()
+                dst_clip = work_dir / f"raw_clip_{idx:02d}{ext}"
+                size_i = await _stream_upload_to_path(
+                    up_clip, dst_clip, MAX_CLIP_FILE_BYTES, f"Clip '{orig_name}'"
+                )
+                if size_i == 0:
+                    raise ValueError(f"Clip '{orig_name}' bị rỗng (0 byte).")
+                total_clip_bytes += size_i
+                if total_clip_bytes > MAX_TOTAL_CLIPS_BYTES:
+                    raise ValueError("Tổng dung lượng các clip vượt quá giới hạn 900 MB cho một lượt ghép.")
+                clip_entries.append((dst_clip, orig_name))
+
+            saved_bgm: Path | None = None
+            if has_bgm_upload and bgm is not None:
+                dst_bgm = work_dir / f"raw_bgm{bgm_ext}"
+                bgm_size = await _stream_upload_to_path(bgm, dst_bgm, MAX_BGM_FILE_BYTES, "File nhạc nền")
+                if bgm_size > 0:
+                    saved_bgm = dst_bgm
+        finally:
+            await _close_uploads([*(clips or []), bgm])
+
+        result = await auto_edit_clip(
+            clip_entries=clip_entries,
+            work_dir=work_dir,
+            bgm_path=saved_bgm,
+            aspect_ratio=aspect_ratio,
+            clip_duration=clip_duration,
+            transition=transition,
+            original_audio_mode=original_audio_mode,
+            opening_title=opening_title,
+            middle_caption=middle_caption,
+            closing_title=closing_title,
+            voiceover_text=voiceover_text,
+            voice_gender=voice_gender,
+        )
+        with Storage() as storage:
+            row_id = storage.save_video(result)
+            row = storage.get_video(row_id)
+        return {"video": _serialize_video(row)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Ghép video Auto-Edit thất bại: {exc}") from exc
+    finally:
+        _cleanup_dir(work_dir)
         with _video_lock:
             _video_running = False
 
