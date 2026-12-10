@@ -1,72 +1,55 @@
-# Threads Hunter — Local Browser Automation & Pain-Point Radar
+# Threads Hunter - AI Command Center
 
-![Threads Hunter Dashboard](docs/dashboard-preview.png)
+Nền tảng tự động hóa nội dung, dựng video và kiểm thử web tất cả trong một (5 module hoạt động độc lập), xây dựng trên **Python**, **FastAPI**, **Playwright**, **FFmpeg** và **Gemini AI**, thiết kế theo phong cách **Linear Dark Mode** tối ưu cho cả Desktop lẫn Mobile (iOS PWA).
 
-Công cụ tự động hóa trình duyệt cục bộ (Windows + Playwright) giúp săn bài viết **Viral** và **Nỗi đau / Nhu cầu tìm công cụ** trên `threads.com`, lưu trữ chống trùng lặp bằng SQLite, quản lý trực quan qua Web Dashboard chuẩn Linear Dark Mode và đẩy thông báo tức thì về Telegram.
+[docs/dashboard-preview.png]
 
----
+## 5 Phân khu chức năng chính
 
-## Tính năng nổi bật
+### 1. Săn bài Threads (`Threads`)
+- Tự động cuộn bảng tin hoặc tìm kiếm theo từ khóa chủ động bằng Playwright.
+- Phân loại bài viết **Viral** (theo ngưỡng tim tùy chỉnh) và lọc **Nỗi đau / Nhu cầu** thực tế của người dùng.
+- Hỗ trợ lọc nhanh, tìm kiếm nội dung, xuất file `.csv`, gửi thông báo tức thì về **Telegram Bot**, hoặc đẩy thẳng bài viết sang Video Studio.
 
-- **Search Mode (Săn theo từ khóa chủ động)**: Nhập từ khóa bất kỳ (hoặc chọn nhanh từ preset) để quét trực tiếp trang kết quả tìm kiếm của Threads, giữ lại toàn bộ bài hợp lệ (bài đạt ngưỡng tim gắn nhãn Viral, các bài còn lại gắn nhãn Nỗi đau kèm lý do tìm kiếm).
-- **Bộ lọc Viral & Nỗi đau tự nhiên**: Tự động chuẩn hóa lượt tim tiếng Anh/Việt (`100`, `1,2K`, `9 N`, `1,2 Tr`...) và phát hiện các cụm nhu cầu thực tế (`có web nào`, `tool nào`, `làm sao để`, `tự động hóa`, `xin link`...).
-- **Headless Toggle (Chạy ngầm nhẹ máy)**: Hỗ trợ bật/tắt cửa sổ Chrome thật ngay trên Dashboard (giữ nguyên phiên đăng nhập tại `C:/threads_profile`).
-- **Web Dashboard Linear Dark Mode**: Giao diện tối giản `#09090b`, icon Lucide nét mảnh, sắp xếp theo mới nhất / nhiều tim nhất, tìm kiếm theo nội dung hoặc `@tác_giả`, quy đổi chuẩn múi giờ Việt Nam (`UTC+7`).
-- **Xuất CSV chuẩn Excel (UTF-8 BOM)**: Tải về toàn bộ danh sách đang lọc mà không lỗi font tiếng Việt.
-- **Telegram Alert**: Gửi bài săn được về Telegram với định dạng HTML gọn đẹp, giữ nguyên emoji và kèm khối `<pre>/remix ...</pre>` để copy nhanh.
+### 2. Săn video TikTok (`TikTok`)
+- Quét video xu hướng hoặc theo từ khóa với bộ lọc ngưỡng tim (`500`, `1K`, `5K`, `10K`) và nhận diện nỗi đau từ caption.
+- Đồng bộ lưu trữ cục bộ bằng **SQLite** (tự động chống trùng lặp), hỗ trợ chế độ hiện trình duyệt PC để xử lý phiên đăng nhập/Captcha khi cần.
 
----
+[docs/tiktok-preview.png]
 
-## Cấu trúc thư mục
+### 3. Video Studio (`AI Motion` & `Auto-Edit Clip`)
+Gồm 2 chế độ dựng video tích hợp chung khung xem trước và lịch sử quản lý:
+- **AI Motion (Video hoạt họa UI 9:16):** Nhập ý tưởng hoặc dán bài Threads/TikTok/URL -> Gemini AI tự lên kịch bản nhiều cảnh -> render chuyển động HTML/CSS/SVG bằng Playwright + đọc giọng tiếng Việt (`edge-tts`) kèm bộ chuẩn hóa phát âm thuật ngữ (`AI`, `3D`, `4K`, `UI/UX`...) -> hỗ trợ **Chat Đạo diễn** để chỉnh sửa từng cảnh trực tiếp.
+- **Auto-Edit Clip (Ghép video Recap / Montage):** Nạp 2-15 clip quay sẵn (`.mp4`, `.mov` iPhone, `.webm`) + nhạc nền -> FFmpeg tự động chuẩn hóa khung hình (`16:9 Ngang` hoặc `9:16 Dọc`), cắt độ dài đều tay, nối bằng hiệu ứng chuyển cảnh mượt (`xfade`), chèn chữ tiêu đề mở đầu / dẫn chuyện / câu kết tiếng Việt và tùy chọn lồng tiếng AI.
 
-```text
-threads-hunter/
-├── core/
-│   ├── browser.py      # Mở Chrome/Chromium với persistent profile (C:/threads_profile)
-│   ├── storage.py      # SQLite (hunter.db) chống trùng lặp, tìm kiếm & thống kê
-│   └── notifier.py     # Gửi thông báo HTML qua Telegram Bot API
-├── platforms/
-│   └── threads.py      # Bộ quét Threads (cuộn tự nhiên, Search Mode, làm sạch text)
-├── templates/
-│   └── index.html      # Giao diện Web Dashboard (Tailwind CSS + Lucide Icons)
-├── app.py              # Backend FastAPI điều khiển từ Web Dashboard
-├── main.py             # Menu Terminal (đăng nhập lần đầu & săn nhanh qua CLI)
-├── MO_DASHBOARD.bat    # Script chạy 1 chạm cho Windows (mở cổng 0.0.0.0:8000)
-├── requirements.txt    # Danh sách thư viện Python
-└── .env.example        # Mẫu cấu hình Telegram Bot Token & Chat ID
-```
+| AI Motion (9:16 UI Animation) | Auto-Edit Clip (Multi-Clip Montage) |
+| :---: | :---: |
+| [docs/video-motion.jpg] | [docs/video-auto-edit.png] |
 
----
+### 4. QA Web Auditor (`QA Auditor`)
+- Tự động kiểm thử website trên cả 2 khung hình **Desktop (1440x900)** và **Mobile (390x844)** bằng Playwright (tự cuộn chống bỏ sót ảnh Lazy-Load).
+- Phát hiện chính xác lỗi Console JS, HTTP 404/500, ảnh vỡ, liên kết chết (`href="#"`), thẻ giá trống, lỗi SEO cơ bản và tràn ngang trên điện thoại.
+- Chấm điểm kỹ thuật, phân tích UI/UX bằng AI và xuất báo cáo chuẩn Markdown (`.md`).
 
-## Cài đặt & Sử dụng
+[docs/qa-auditor.png]
 
-### 1. Cài đặt thư viện
-```powershell
-py -m pip install -r requirements.txt
-py -m playwright install chromium
-```
+### 5. Docs AI (`Docs AI`)
+- Trích xuất dữ liệu có cấu trúc từ **Hóa đơn**, **CV / Hồ sơ**, **PDF** và **Ảnh tài liệu** (PNG, JPG, WEBP) trực tiếp trong RAM.
+- Chuẩn hóa thành bảng dữ liệu rõ ràng và xuất file **Excel (`.xlsx`)** chỉ với một bấm.
 
-### 2. Cấu hình Telegram
-Tạo file `.env` từ file mẫu và điền thông tin Bot Telegram của bạn:
-```powershell
-Copy-Item .env.example .env
-```
-```env
-TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here
-MY_CHAT_ID=your_telegram_chat_id_here
-```
+[docs/docs-ai.png]
 
-### 3. Đăng nhập Threads (lần đầu)
-Chạy CLI để mở Chrome và đăng nhập tài khoản Threads (phiên đăng nhập được lưu tại `C:/threads_profile`):
-```powershell
-py main.py
-```
-Chọn **`1`**, đăng nhập xong quay lại Terminal nhấn `Enter`.
+## Công nghệ sử dụng
 
-### 4. Khởi động Web Dashboard (1 chạm)
-Nhấp đúp vào **`MO_DASHBOARD.bat`** hoặc chạy:
-```powershell
-py -m uvicorn app:app --host 0.0.0.0 --port 8000
-```
-- Trên máy tính: truy cập `http://localhost:8000`
-- Trên điện thoại qua **Tailscale**: truy cập `http://<Tailscale-IP>:8000`
+- **Backend:** Python 3, FastAPI, Uvicorn, SQLite
+- **Automation & Media:** Playwright, FFmpeg (`imageio-ffmpeg`), `edge-tts`
+- **AI & Integration:** Google Gemini API, Telegram Bot API
+- **Frontend:** HTML5, Tailwind CSS, Lucide Icons (Linear Dark Mode, Responsive Desktop & Mobile 390px)
+## Cài đặt & Chạy cục bộ
+
+1. **Clone dự án và cài thư viện:**
+   ```bash
+   git clone [https://github.com/dnh2506-del/threads-hunter.git](https://github.com/dnh2506-del/threads-hunter.git)
+   cd threads-hunter
+   pip install -r requirements.txt
+   playwright install chromium
