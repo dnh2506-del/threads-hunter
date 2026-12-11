@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -144,6 +145,20 @@ class Storage:
         cols = {row[1] for row in self.conn.execute("PRAGMA table_info(generated_videos)").fetchall()}
         if "storyboard_json" not in cols:
             self.conn.execute("ALTER TABLE generated_videos ADD COLUMN storyboard_json TEXT")
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ceo_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                attachments_json TEXT DEFAULT '[]',
+                steps_json TEXT DEFAULT '[]',
+                artifacts_json TEXT DEFAULT '[]',
+                model_used TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         self.conn.commit()
 
     def is_seen(self, platform: str, post_id: str) -> bool:
@@ -546,6 +561,74 @@ class Storage:
 
     def clear_videos(self) -> int:
         cur = self.conn.execute("DELETE FROM generated_videos")
+        self.conn.commit()
+        return cur.rowcount
+
+    # ---- CEO AI Chat History (ceo_messages) ----
+    def add_ceo_message(
+        self,
+        role: str,
+        content: str,
+        attachments: list[dict[str, Any]] | None = None,
+        steps: list[dict[str, Any]] | None = None,
+        artifacts: list[dict[str, Any]] | None = None,
+        model_used: str = "",
+        created_at: str | None = None,
+    ) -> int:
+        """Store a CEO AI chat message; attachments strictly retain name and size metadata only."""
+        safe_role = "assistant" if role == "assistant" else "user"
+        safe_attachments: list[dict[str, Any]] = []
+        for att in attachments or []:
+            if not isinstance(att, dict):
+                continue
+            name = str(att.get("name") or "").strip()[:255]
+            if not name:
+                continue
+            try:
+                size_val = max(0, int(att.get("size") or 0))
+            except (TypeError, ValueError):
+                size_val = 0
+            safe_attachments.append({"name": name, "size": size_val})
+
+        ts = created_at or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        cur = self.conn.execute(
+            """
+            INSERT INTO ceo_messages (
+                role, content, attachments_json, steps_json, artifacts_json, model_used, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                safe_role,
+                str(content or ""),
+                json.dumps(safe_attachments, ensure_ascii=False),
+                json.dumps(list(steps or []), ensure_ascii=False),
+                json.dumps(list(artifacts or []), ensure_ascii=False),
+                str(model_used or "")[:120],
+                ts,
+            ),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def list_ceo_messages(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Return latest CEO AI chat messages ordered chronologically (oldest -> newest)."""
+        try:
+            safe_limit = max(1, min(int(limit or 50), 200))
+        except (TypeError, ValueError):
+            safe_limit = 50
+        cur = self.conn.execute(
+            """
+            SELECT * FROM (
+                SELECT * FROM ceo_messages ORDER BY id DESC LIMIT ?
+            ) ORDER BY id ASC
+            """,
+            (safe_limit,),
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+    def clear_ceo_messages(self) -> int:
+        """Delete only CEO AI chat messages, leaving all other tables untouched."""
+        cur = self.conn.execute("DELETE FROM ceo_messages")
         self.conn.commit()
         return cur.rowcount
 

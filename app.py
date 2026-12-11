@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import os
+import re
 import sys
 import threading
 import uuid
@@ -63,6 +64,17 @@ from core.video_maker import (
     scene_summary,
 )
 from platforms.video_studio import auto_edit_clip, create_video, parse_storyboard, revise_video
+from platforms.ceo_bot import (
+    ALLOWED_ATTACHMENT_EXTS,
+    MAX_ATTACHMENT_BYTES,
+    MAX_ATTACHMENT_FILES,
+    MAX_TOTAL_ATTACHMENT_BYTES,
+    CeoUserError,
+    WorkerLocks,
+    _redact_secrets,
+    format_friendly_ceo_error,
+    run_ceo_orchestration,
+)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -1142,3 +1154,427 @@ def api_delete_document(doc_id: int) -> dict[str, Any]:
         if not storage.delete_document(doc_id):
             raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
     return {"ok": True}
+
+
+# ---- CEO Bot (Tổng quản AI) Endpoints ----
+_ceo_lock = threading.Lock()
+_ceo_running = False
+_ceo_active_job_id = ""
+_ceo_jobs: dict[str, dict[str, Any]] = {}
+_ceo_tasks: set[asyncio.Task] = set()
+_CEO_JOB_TTL_SECONDS = 30 * 60
+
+
+def _ceo_worker_meta(name: str) -> tuple[threading.Lock, str]:
+    if name == "threads":
+        return _state_lock, "Threads Hunter"
+    if name == "tiktok":
+        return _tiktok_lock, "TikTok Hunter"
+    if name == "audit":
+        return _audit_lock, "QA Web Auditor"
+    if name == "video":
+        return _video_lock, "Video Studio"
+    raise ValueError(f"Unknown worker: {name}")
+
+
+def _ceo_is_worker_busy(name: str) -> bool:
+    lock, _ = _ceo_worker_meta(name)
+    if not lock.acquire(blocking=False):
+        return True
+    try:
+        if name == "threads":
+            return bool(_state.get("is_running"))
+        if name == "tiktok":
+            return bool(_tiktok_state.get("is_running"))
+        if name == "audit":
+            return bool(_audit_running)
+        if name == "video":
+            return bool(_video_running)
+        return False
+    finally:
+        lock.release()
+
+
+def _ceo_try_acquire_worker(name: str) -> tuple[bool, str]:
+    global _audit_running, _video_running
+    lock, label = _ceo_worker_meta(name)
+    if not lock.acquire(blocking=False):
+        return False, f"{label} đang bận ở tab khác, vui lòng đợi hoàn tất rồi thử lại."
+    try:
+        if name == "threads":
+            if _state.get("is_running"):
+                return False, "Threads Hunter đang chạy săn ở tab Threads, vui lòng đợi hoàn tất."
+            _state["is_running"] = True
+            return True, ""
+        if name == "tiktok":
+            if _tiktok_state.get("is_running"):
+                return False, "TikTok Hunter đang chạy săn ở tab TikTok, vui lòng đợi hoàn tất."
+            _tiktok_state["is_running"] = True
+            return True, ""
+        if name == "audit":
+            if _audit_running:
+                return False, "QA Web Auditor đang chạy ở tab QA, vui lòng đợi hoàn tất."
+            _audit_running = True
+            return True, ""
+        if name == "video":
+            if _video_running:
+                return False, "Video Studio đang dựng một video khác, vui lòng đợi hoàn tất."
+            _video_running = True
+            return True, ""
+        return False, f"Worker không hợp lệ: {name}"
+    finally:
+        lock.release()
+
+
+async def _ceo_release_worker(name: str) -> None:
+    global _audit_running, _video_running
+    lock, _ = _ceo_worker_meta(name)
+    for _ in range(40):
+        if lock.acquire(blocking=False):
+            try:
+                if name == "threads":
+                    _state["is_running"] = False
+                elif name == "tiktok":
+                    _tiktok_state["is_running"] = False
+                elif name == "audit":
+                    _audit_running = False
+                elif name == "video":
+                    _video_running = False
+                return
+            finally:
+                lock.release()
+        await asyncio.sleep(0.01)
+
+
+_CEO_WORKER_LOCKS = WorkerLocks(
+    try_acquire=_ceo_try_acquire_worker,
+    release=_ceo_release_worker,
+    is_busy=_ceo_is_worker_busy,
+    update_threads_state=_set_state,
+    update_tiktok_state=_set_tiktok_state,
+)
+
+
+def _prune_ceo_jobs() -> None:
+    now_ts = datetime.now().timestamp()
+    stale_ids = [
+        jid
+        for jid, job in _ceo_jobs.items()
+        if job.get("status") != "running" and (now_ts - float(job.get("_ts", now_ts))) > _CEO_JOB_TTL_SECONDS
+    ]
+    for jid in stale_ids:
+        _ceo_jobs.pop(jid, None)
+    if len(_ceo_jobs) > 25:
+        ordered = sorted(
+            _ceo_jobs.items(),
+            key=lambda kv: float(kv[1].get("_ts", 0.0)),
+        )
+        for jid, job in ordered[:-25]:
+            if job.get("status") != "running":
+                _ceo_jobs.pop(jid, None)
+
+
+def _public_ceo_job(job: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "job_id": job["job_id"],
+        "status": job["status"],
+        "current_step": job.get("current_step") or "",
+        "steps": list(job.get("steps") or []),
+        "reply": job.get("reply") or "",
+        "model_used": job.get("model_used") or "",
+        "artifacts": list(job.get("artifacts") or []),
+        "error": job.get("error"),
+        "created_at": job.get("created_at") or "",
+        "finished_at": job.get("finished_at") or "",
+    }
+
+
+def _parse_json_list(raw: Any) -> list[Any]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, list) else []
+    except Exception:
+        return []
+
+
+def _serialize_ceo_message(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "role": "assistant" if row.get("role") == "assistant" else "user",
+        "content": row.get("content") or "",
+        "attachments": _parse_json_list(row.get("attachments_json")),
+        "steps": _parse_json_list(row.get("steps_json")),
+        "artifacts": _parse_json_list(row.get("artifacts_json")),
+        "model_used": row.get("model_used") or "",
+        "created_at": _format_vn_time(row.get("created_at")),
+    }
+
+
+def _save_ceo_message_safe(
+    role: str,
+    content: str,
+    attachments: list[dict[str, Any]] | None = None,
+    steps: list[dict[str, Any]] | None = None,
+    artifacts: list[dict[str, Any]] | None = None,
+    model_used: str = "",
+) -> None:
+    try:
+        with Storage() as storage:
+            storage.add_ceo_message(
+                role=role,
+                content=content,
+                attachments=attachments,
+                steps=steps,
+                artifacts=artifacts,
+                model_used=model_used,
+            )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[CEO AI] Loi luu lich su chat: {_redact_secrets(str(exc))}", flush=True)
+
+
+async def _ceo_job_runner(
+    job_id: str,
+    message: str,
+    history: list[dict[str, str]],
+    attachments: list[tuple[str, bytes]],
+) -> None:
+    global _ceo_running, _ceo_active_job_id
+    job = _ceo_jobs.get(job_id)
+
+    def on_step_update(current_step: str, steps: list[dict[str, Any]]) -> None:
+        if job is not None:
+            job["current_step"] = current_step
+            job["steps"] = steps
+
+    try:
+        result = await run_ceo_orchestration(
+            message=message,
+            history=history,
+            locks=_CEO_WORKER_LOCKS,
+            attachments=attachments,
+            on_step_update=on_step_update,
+        )
+        if job is not None:
+            job["status"] = "done"
+            job["current_step"] = "Hoàn tất"
+            job["steps"] = result.get("steps") or job.get("steps") or []
+            job["reply"] = result.get("reply") or ""
+            job["model_used"] = result.get("model_used") or ""
+            job["artifacts"] = result.get("artifacts") or []
+            job["finished_at"] = datetime.now().strftime("%H:%M:%S")
+    except CeoUserError as exc:
+        friendly_reply = str(exc)
+        if job is not None:
+            job["status"] = "error"
+            job["current_step"] = "Gặp lỗi"
+            job["error"] = friendly_reply
+            job["reply"] = friendly_reply
+            job["finished_at"] = datetime.now().strftime("%H:%M:%S")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[CEO AI] Loi job runner: {_redact_secrets(str(exc))}", flush=True)
+        had_tools = bool(job and job.get("steps"))
+        friendly_reply = format_friendly_ceo_error(exc, had_tools=had_tools)
+        if job is not None:
+            job["status"] = "error"
+            job["current_step"] = "Gặp lỗi"
+            job["error"] = friendly_reply
+            job["reply"] = friendly_reply
+            job["finished_at"] = datetime.now().strftime("%H:%M:%S")
+    finally:
+        attachments.clear()
+        attachments = []
+        for _ in range(200):
+            if _ceo_lock.acquire(blocking=False):
+                try:
+                    if job is not None and (job.get("reply") or "").strip():
+                        _save_ceo_message_safe(
+                            role="assistant",
+                            content=str(job.get("reply") or ""),
+                            steps=list(job.get("steps") or []),
+                            artifacts=list(job.get("artifacts") or []),
+                            model_used=str(job.get("model_used") or ""),
+                        )
+                    _ceo_running = False
+                    _ceo_active_job_id = ""
+                    break
+                finally:
+                    _ceo_lock.release()
+            await asyncio.sleep(0.01)
+        _prune_ceo_jobs()
+
+
+def _parse_ceo_history(raw_history: str) -> list[dict[str, str]]:
+    try:
+        parsed = json.loads(raw_history or "[]")
+    except Exception:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    out: list[dict[str, str]] = []
+    for item in parsed[-10:]:
+        if not isinstance(item, dict):
+            continue
+        role = "assistant" if item.get("role") == "assistant" else "user"
+        text = str(item.get("text") or "").strip()[:2000]
+        if text:
+            out.append({"role": role, "text": text})
+    return out
+
+
+@app.post("/api/ceo")
+async def api_ceo_run(
+    message: str = Form(""),
+    history: str = Form("[]"),
+    files: list[UploadFile] = File(default=[]),
+) -> dict[str, Any]:
+    global _ceo_running, _ceo_active_job_id
+    clean_msg = (message or "").strip()[:4000]
+    valid_uploads = [f for f in (files or []) if f is not None and bool((f.filename or "").strip())]
+
+    attachments: list[tuple[str, bytes]] = []
+    total_bytes = 0
+    try:
+        if len(valid_uploads) > MAX_ATTACHMENT_FILES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Chỉ cho phép đính kèm tối đa {MAX_ATTACHMENT_FILES} tệp trong một lần gửi.",
+            )
+
+        for f in valid_uploads:
+            fname = os.path.basename(f.filename or "attachment")
+            ext = Path(fname).suffix.lower()
+            if ext not in ALLOWED_ATTACHMENT_EXTS:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Tệp '{fname}' không đúng định dạng hỗ trợ (chỉ nhận .pdf, .png, .jpg, .jpeg, .webp).",
+                )
+            raw = await f.read(MAX_ATTACHMENT_BYTES + 1)
+            if not raw:
+                raise HTTPException(status_code=400, detail=f"Tệp '{fname}' bị rỗng (0 byte).")
+            if len(raw) > MAX_ATTACHMENT_BYTES:
+                raw = b""
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Tệp '{fname}' vượt quá giới hạn tối đa 15 MB.",
+                )
+            total_bytes += len(raw)
+            if total_bytes > MAX_TOTAL_ATTACHMENT_BYTES:
+                raw = b""
+                raise HTTPException(
+                    status_code=400,
+                    detail="Tổng dung lượng các tệp đính kèm vượt quá giới hạn tối đa 50 MB.",
+                )
+            attachments.append((fname, raw))
+    except Exception:
+        attachments.clear()
+        raise
+    finally:
+        await _close_uploads(list(files or []))
+
+    if not clean_msg and not attachments:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập câu lệnh hoặc đính kèm tệp PDF/ảnh.")
+    if not clean_msg and attachments:
+        clean_msg = (
+            f"Hãy trích xuất dữ liệu từ {len(attachments)} tệp đính kèm này."
+            if len(attachments) > 1
+            else "Hãy trích xuất dữ liệu từ tệp đính kèm này."
+        )
+
+    attachments_meta = [{"name": fname, "size": len(raw)} for fname, raw in attachments]
+
+    if not _ceo_lock.acquire(blocking=False):
+        attachments.clear()
+        raise HTTPException(
+            status_code=409,
+            detail="Tổng quản AI đang xử lý một lệnh khác, vui lòng đợi hoàn tất.",
+        )
+    try:
+        if _ceo_running:
+            attachments.clear()
+            raise HTTPException(
+                status_code=409,
+                detail="Tổng quản AI đang xử lý một lệnh khác, vui lòng đợi hoàn tất.",
+            )
+        job_id = uuid.uuid4().hex[:12]
+        _ceo_running = True
+        _ceo_active_job_id = job_id
+        _ceo_jobs[job_id] = {
+            "job_id": job_id,
+            "status": "running",
+            "current_step": "Đang khởi động Tổng quản AI...",
+            "steps": [],
+            "reply": "",
+            "model_used": "",
+            "artifacts": [],
+            "error": None,
+            "created_at": datetime.now().strftime("%H:%M:%S"),
+            "finished_at": "",
+            "_ts": datetime.now().timestamp(),
+        }
+        _save_ceo_message_safe(
+            role="user",
+            content=clean_msg,
+            attachments=attachments_meta,
+        )
+    finally:
+        _ceo_lock.release()
+
+    history_list = _parse_ceo_history(history)
+    task = asyncio.create_task(_ceo_job_runner(job_id, clean_msg, history_list, attachments))
+    attachments = []
+    _ceo_tasks.add(task)
+    task.add_done_callback(_ceo_tasks.discard)
+    return {"job_id": job_id, "status": "running"}
+
+
+@app.get("/api/ceo/status")
+def api_ceo_status() -> dict[str, Any]:
+    if not _ceo_lock.acquire(blocking=False):
+        return {"is_running": True, "active_job_id": _ceo_active_job_id}
+    try:
+        return {"is_running": bool(_ceo_running), "active_job_id": _ceo_active_job_id}
+    finally:
+        _ceo_lock.release()
+
+
+@app.get("/api/ceo/history")
+def api_ceo_history(limit: int = Query(50, ge=1, le=50)) -> dict[str, Any]:
+    with _ceo_lock:
+        active_job_id = _ceo_active_job_id if _ceo_running else ""
+        with Storage() as storage:
+            rows = storage.list_ceo_messages(limit=limit)
+    return {
+        "messages": [_serialize_ceo_message(r) for r in rows],
+        "active_job_id": active_job_id,
+    }
+
+
+@app.post("/api/ceo/history/clear")
+def api_ceo_history_clear() -> dict[str, Any]:
+    if not _ceo_lock.acquire(blocking=False):
+        raise HTTPException(
+            status_code=409,
+            detail="CEO AI đang xử lý một lệnh, vui lòng đợi hoàn tất trước khi tạo cuộc trò chuyện mới.",
+        )
+    try:
+        if _ceo_running:
+            raise HTTPException(
+                status_code=409,
+                detail="CEO AI đang xử lý một lệnh, vui lòng đợi hoàn tất trước khi tạo cuộc trò chuyện mới.",
+            )
+        with Storage() as storage:
+            deleted = storage.clear_ceo_messages()
+        return {"ok": True, "deleted": deleted}
+    finally:
+        _ceo_lock.release()
+
+
+@app.get("/api/ceo/jobs/{job_id}")
+def api_ceo_job_detail(job_id: str) -> dict[str, Any]:
+    clean_id = re.sub(r"[^a-zA-Z0-9_-]", "", job_id or "")
+    job = _ceo_jobs.get(clean_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy phiên xử lý của Tổng quản AI.")
+    return _public_ceo_job(job)

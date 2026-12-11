@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="ceo-mode">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -82,10 +82,99 @@
       .content-safe-top { padding-top: 2rem; }
       .toast-safe-bottom { bottom: 1.5rem; }
     }
+    #ceo-messages { -webkit-overflow-scrolling: touch; }
+    @media (max-width: 1023px) {
+      html.ceo-mode,
+      html.ceo-mode body {
+        height: 100vh;
+        height: 100dvh;
+        min-height: 100dvh;
+        overflow: hidden;
+      }
+      html.ceo-mode #app-shell {
+        height: 100vh;
+        height: 100dvh;
+        min-height: 100dvh;
+        overflow: hidden;
+      }
+      html.ceo-mode #app-main {
+        flex: 1 1 0%;
+        min-height: 0;
+        height: 100vh;
+        height: 100dvh;
+        padding-bottom: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      html.ceo-mode #app-container {
+        flex: 1 1 0%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding-top: calc(6.5rem + env(safe-area-inset-top, 0px));
+        padding-left: 0;
+        padding-right: 0;
+        padding-bottom: 0;
+      }
+      html.ceo-mode #view-ceo {
+        flex: 1 1 0%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      html.ceo-mode #mob-footer {
+        display: none;
+      }
+    }
+    @media (min-width: 1024px) {
+      html.ceo-mode,
+      html.ceo-mode body {
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
+      }
+      html.ceo-mode #app-shell {
+        height: 100vh;
+        height: 100dvh;
+        min-height: 100dvh;
+        overflow: hidden;
+      }
+      html.ceo-mode aside {
+        height: 100vh;
+        height: 100dvh;
+        overflow-y: auto;
+      }
+      html.ceo-mode #app-main {
+        height: 100vh;
+        height: 100dvh;
+        padding-bottom: 1rem;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      html.ceo-mode #app-container {
+        flex: 1 1 0%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding-top: 1.5rem;
+      }
+      html.ceo-mode #view-ceo {
+        flex: 1 1 0%;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen">
-  <div class="min-h-screen overflow-x-clip flex flex-col lg:flex-row">
+  <div id="app-shell" class="min-h-screen overflow-x-clip flex flex-col lg:flex-row">
     <!-- Mobile Fixed Header -->
     <header class="lg:hidden fixed top-0 inset-x-0 z-40 bg-[#09090b] border-b border-zinc-800/80 mob-header-safe">
       <div class="flex items-center justify-between gap-2 px-4 pb-2.5">
@@ -100,13 +189,21 @@
           </svg>
           <span class="truncate">Threads Hunter</span>
         </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-nav="ceo" class="mob-nav mob-nav-ceo inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-full border text-xs font-semibold whitespace-nowrap transition shrink-0">
+            <i data-lucide="bot" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>CEO AI</span>
+            <span class="dot bg-emerald-500"></span>
+          </button>
+          <button type="button" id="btn-logout-mob" class="btn btn-danger w-9 h-9 !p-0 justify-center shrink-0" title="Đăng xuất" aria-label="Đăng xuất"><i data-lucide="log-out" class="w-4 h-4"></i></button>
+        </div>
       </div>
       <div class="mob-tabs grid grid-cols-5 gap-1 w-full px-3 pb-2.5">
-        <button type="button" data-nav="threads" class="mob-nav flex flex-col sm:flex-row items-center justify-center gap-1 px-1 py-1.5 rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap min-w-0 transition"><i data-lucide="at-sign" class="w-3.5 h-3.5 shrink-0"></i><span>Threads</span></button>
-        <button type="button" data-nav="tiktok" class="mob-nav flex flex-col sm:flex-row items-center justify-center gap-1 px-1 py-1.5 rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap min-w-0 transition"><i data-lucide="music-2" class="w-3.5 h-3.5 shrink-0"></i><span>TikTok</span></button>
-        <button type="button" data-nav="video" class="mob-nav flex flex-col sm:flex-row items-center justify-center gap-1 px-1 py-1.5 rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap min-w-0 transition"><i data-lucide="clapperboard" class="w-3.5 h-3.5 shrink-0"></i><span>Video</span></button>
-        <button type="button" data-nav="qa" class="mob-nav flex flex-col sm:flex-row items-center justify-center gap-1 px-1 py-1.5 rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap min-w-0 transition"><i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0"></i><span>QA</span></button>
-        <button type="button" data-nav="docs" class="mob-nav flex flex-col sm:flex-row items-center justify-center gap-1 px-1 py-1.5 rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap min-w-0 transition"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 shrink-0"></i><span>Docs AI</span></button>
+        <button type="button" data-nav="threads" class="mob-nav w-full inline-flex items-center justify-center gap-1 px-0.5 sm:px-1.5 py-1.5 min-h-[34px] rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap transition"><i data-lucide="at-sign" class="w-3 h-3 shrink-0"></i><span>Threads</span></button>
+        <button type="button" data-nav="tiktok" class="mob-nav w-full inline-flex items-center justify-center gap-1 px-0.5 sm:px-1.5 py-1.5 min-h-[34px] rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap transition"><i data-lucide="music-2" class="w-3 h-3 shrink-0"></i><span>TikTok</span></button>
+        <button type="button" data-nav="video" class="mob-nav w-full inline-flex items-center justify-center gap-1 px-0.5 sm:px-1.5 py-1.5 min-h-[34px] rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap transition"><i data-lucide="clapperboard" class="w-3 h-3 shrink-0"></i><span>Video</span></button>
+        <button type="button" data-nav="qa" class="mob-nav w-full inline-flex items-center justify-center gap-1 px-0.5 sm:px-1.5 py-1.5 min-h-[34px] rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap transition"><i data-lucide="shield-check" class="w-3 h-3 shrink-0"></i><span>QA</span></button>
+        <button type="button" data-nav="docs" class="mob-nav w-full inline-flex items-center justify-center gap-1 px-0.5 sm:px-1.5 py-1.5 min-h-[34px] rounded-lg border border-white/10 text-[11px] sm:text-xs font-medium whitespace-nowrap transition"><i data-lucide="file-spreadsheet" class="w-3 h-3 shrink-0"></i><span>Docs</span></button>
       </div>
     </header>
     <aside class="hidden lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:self-start lg:min-h-[100dvh] lg:flex lg:flex-col lg:justify-between border-r border-white/10 px-3 py-4" style="background:#0b0b0d">
@@ -122,7 +219,15 @@
           </svg>
           <span>Threads Hunter</span>
         </div>
-        <div class="text-xs text-zinc-500 mb-6 pl-9">AI Command Center</div>
+        <div class="text-xs text-zinc-500 mb-5 pl-9">AI Command Center</div>
+
+        <div class="text-[11px] uppercase tracking-wider text-zinc-500 mb-2 px-2">Command</div>
+        <nav class="mb-5">
+          <button type="button" data-nav="ceo" class="side-nav side-nav-ceo w-full flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-2.5 text-sm font-medium border transition">
+            <span class="inline-flex items-center gap-2 whitespace-nowrap"><i data-lucide="bot" class="w-4 h-4 text-zinc-200 shrink-0"></i><span>CEO AI</span></span>
+            <span class="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-full whitespace-nowrap"><span class="dot bg-emerald-400"></span>Hoạt động</span>
+          </button>
+        </nav>
 
         <div class="text-[11px] uppercase tracking-wider text-zinc-600 mb-2 px-2">Nền tảng</div>
         <nav class="space-y-1 mb-5">
@@ -153,14 +258,15 @@
         </nav>
       </div>
 
-      <div class="pt-4 border-t border-white/10 px-2 text-xs text-zinc-500">
-        Built by <a href="https://dnh2506-del.github.io" target="_blank" rel="noopener noreferrer" class="text-zinc-500 hover:text-zinc-300 transition underline underline-offset-4 decoration-white/15">Han Dang</a>
+      <div class="pt-4 border-t border-white/10 px-2 flex items-center justify-between gap-2 text-xs text-zinc-500">
+        <span class="truncate">Built by <a href="https://dnh2506-del.github.io" target="_blank" rel="noopener noreferrer" class="text-zinc-500 hover:text-zinc-300 transition underline underline-offset-4 decoration-white/15">Han Dang</a></span>
+        <button type="button" id="btn-logout-pc" class="btn btn-danger px-2 py-1 text-[11px] shrink-0" title="Đăng xuất"><i data-lucide="log-out" class="w-3 h-3"></i><span>Đăng xuất</span></button>
       </div>
     </aside>
 
-    <main class="flex-1 min-w-0 w-full main-safe-pad">
-      <div class="max-w-6xl mx-auto w-full px-4 content-safe-top lg:px-8">
-      <div id="view-threads">
+    <main id="app-main" class="flex-1 min-w-0 w-full main-safe-pad">
+      <div id="app-container" class="max-w-6xl mx-auto w-full px-4 content-safe-top lg:px-8">
+      <div id="view-threads" class="hidden">
       <header class="mb-6">
         <h1 class="text-xl font-semibold text-zinc-50 tracking-tight">Bảng điều khiển Threads</h1>
         <p class="text-sm text-zinc-500 mt-1">Chạy lượt săn, xem kết quả và gửi bài về Telegram chỉ với một chạm.</p>
@@ -800,8 +906,71 @@
           <div id="doc-empty" class="hidden text-center text-zinc-500 py-14 text-sm">Chưa có tài liệu nào. Hãy chọn tệp và bấm "Trích xuất dữ liệu".</div>
         </section>
       </div>
+
+      <!-- Tab: CEO AI -->
+      <div id="view-ceo">
+        <div class="flex flex-col flex-1 min-h-0">
+        <header class="px-4 pt-2.5 pb-2 lg:px-0 lg:pt-0 lg:pb-0 lg:mb-3 shrink-0">
+          <div class="flex items-center justify-between gap-2">
+            <h1 class="text-lg sm:text-xl font-semibold text-zinc-50 tracking-tight truncate">CEO AI</h1>
+            <button type="button" id="ceo-btn-new" class="btn min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs shrink-0 whitespace-nowrap" title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 shrink-0"></i>
+              <span class="sm:hidden">Mới</span>
+              <span class="hidden sm:inline">Cuộc trò chuyện mới</span>
+            </button>
+          </div>
+          <p class="hidden lg:block text-sm text-zinc-500 mt-1">Điều phối Threads, TikTok, QA Auditor, Docs AI và Video Studio bằng câu lệnh tiếng Việt (chỉ đọc &amp; thực thi an toàn, không xóa dữ liệu).</p>
+        </header>
+
+        <div id="ceo-chips" class="flex flex-nowrap lg:flex-wrap gap-2 px-4 pb-2.5 lg:px-0 lg:pb-0 lg:mb-3 shrink-0 overflow-x-auto lg:overflow-visible no-scrollbar">
+          <button type="button" class="chip min-h-[34px] sm:min-h-[36px] shrink-0 whitespace-nowrap" data-ceo-prompt="Báo cáo tổng quan số liệu hệ thống hiện tại">Tổng quan hệ thống</button>
+          <button type="button" class="chip min-h-[34px] sm:min-h-[36px] shrink-0 whitespace-nowrap" data-ceo-prompt="Lọc 5 bài nỗi đau mới nhất trên Threads rồi soạn nháp đẩy sang Video Studio">Threads → Video Studio</button>
+          <button type="button" class="chip min-h-[34px] sm:min-h-[36px] shrink-0 whitespace-nowrap" data-ceo-prompt="Kiểm thử QA trang https://example.com kèm AI Vision soi giao diện">QA Web + AI Vision</button>
+          <button type="button" class="chip min-h-[34px] sm:min-h-[36px] shrink-0 whitespace-nowrap" data-ceo-prompt="Xem 5 video TikTok nhiều tim nhất đang lưu">Top TikTok Viral</button>
+          <button type="button" class="chip min-h-[34px] sm:min-h-[36px] shrink-0 whitespace-nowrap" data-ceo-prompt="Bóc tách hóa đơn từ các tệp đính kèm này giúp mình">Bóc tách PDF/Ảnh</button>
+        </div>
+
+        <section class="flex-1 min-h-0 flex flex-col overflow-hidden border-t border-white/10 bg-[#111113] lg:rounded-xl lg:border">
+          <div id="ceo-messages" class="p-3.5 sm:p-5 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+            <div id="ceo-welcome" class="py-10 text-center max-w-md mx-auto">
+              <div class="inline-flex p-3 rounded-xl bg-white/5 border border-white/10 text-zinc-200 mb-3">
+                <i data-lucide="bot" class="w-5 h-5"></i>
+              </div>
+              <div class="text-sm font-medium text-zinc-100">Sẵn sàng nhận lệnh điều phối</div>
+              <p class="text-xs text-zinc-500 mt-1.5 leading-relaxed">
+                Nhập yêu cầu tiếng Việt hoặc đính kèm PDF/ảnh hóa đơn, CV để điều phối nhanh toàn bộ hệ thống.
+              </p>
+            </div>
+          </div>
+
+          <div class="border-t border-white/10 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 lg:py-3.5 bg-[#0b0b0d] shrink-0">
+            <input id="ceo-file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" multiple class="hidden">
+            <div id="ceo-file-chips" class="hidden flex flex-nowrap items-center gap-1.5 mb-2 pb-1 overflow-x-auto no-scrollbar"></div>
+
+            <div class="flex items-end gap-2">
+              <button type="button" id="ceo-btn-attach" class="btn min-h-[44px] h-[44px] px-3 justify-center shrink-0" title="Đính kèm tối đa 10 tệp PDF/ảnh cho Docs AI (&lt;= 15 MB/file)">
+                <i data-lucide="paperclip" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Đính kèm</span>
+              </button>
+              <textarea id="ceo-input" rows="1" maxlength="4000" placeholder="Nhập lệnh cho CEO AI..." class="field flex-1 min-w-0 min-h-[44px] max-h-28 !py-2.5 !px-3 leading-normal resize-none text-base lg:text-sm overflow-y-auto"></textarea>
+              <button type="button" id="ceo-btn-send" class="cta min-h-[44px] h-[44px] px-3.5 sm:px-4 justify-center shrink-0">
+                <i data-lucide="send" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Gửi lệnh</span>
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-2 mt-2 text-[11px] text-zinc-500 whitespace-nowrap">
+              <span class="truncate min-w-0">
+                <span class="sm:hidden">Tối đa 10 PDF/Ảnh &lt;= 15 MB (RAM)</span>
+                <span class="hidden sm:inline">Hỗ trợ tối đa 10 tệp PDF, PNG, JPG, WEBP &lt;= 15 MB/file (chỉ xử lý trên RAM, không lưu ổ đĩa)</span>
+              </span>
+              <span id="ceo-status-badge" class="tabular-nums shrink-0 max-w-[44%] truncate">Sẵn sàng</span>
+            </div>
+          </div>
+        </section>
+        </div>
       </div>
-      <footer class="lg:hidden text-center text-xs text-zinc-500 pt-8 pb-4">Threads Hunter • Built by Han Dang</footer>
+      </div>
+      <footer id="mob-footer" class="lg:hidden text-center text-xs text-zinc-500 pt-8 pb-4">Threads Hunter • Built by Han Dang</footer>
     </main>
   </div>
 
@@ -935,6 +1104,10 @@
     const tid = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const r = await fetch(url, { ...opts, signal: ctrl.signal });
+      if (r.status === 401) {
+        window.location.href = "/login";
+        throw new Error("Phiên đăng nhập đã hết hạn.");
+      }
       if (!r.ok) {
         let d = "Có lỗi xảy ra";
         try { d = (await r.json()).detail || d; } catch (e) {}
@@ -1167,8 +1340,8 @@
     } catch (e) { /* bỏ qua lỗi mạng tạm thời */ }
   }
 
-  // ---- Navigation (Threads vs QA Web Auditor) ----
-  let activeView = "threads";
+  // ---- Navigation (CEO AI default + other tabs) ----
+  let activeView = "ceo";
   let auditsCache = [];
   let selectedAuditId = null;
   let qaPanelClosed = false;
@@ -1176,33 +1349,77 @@
 
   function setView(view) {
     activeView = view;
+    document.documentElement.classList.toggle("ceo-mode", view === "ceo");
     $("view-threads").classList.toggle("hidden", view !== "threads");
     $("view-tiktok").classList.toggle("hidden", view !== "tiktok");
     $("view-video").classList.toggle("hidden", view !== "video");
+    $("view-ceo").classList.toggle("hidden", view !== "ceo");
     $("view-qa").classList.toggle("hidden", view !== "qa");
     $("view-docs").classList.toggle("hidden", view !== "docs");
     document.querySelectorAll(".side-nav").forEach(b => {
       const on = b.dataset.nav === view;
-      b.classList.toggle("bg-white/10", on);
-      b.classList.toggle("text-zinc-50", on);
-      b.classList.toggle("text-zinc-400", !on);
-      b.classList.toggle("hover:bg-white/5", !on);
-      b.classList.toggle("hover:text-zinc-200", !on);
+      if (b.classList.contains("side-nav-ceo")) {
+        b.classList.toggle("bg-white/[0.14]", on);
+        b.classList.toggle("border-white/30", on);
+        b.classList.toggle("text-zinc-50", on);
+        b.classList.toggle("shadow-sm", on);
+        b.classList.toggle("bg-white/[0.04]", !on);
+        b.classList.toggle("border-white/15", !on);
+        b.classList.toggle("text-zinc-200", !on);
+        b.classList.toggle("hover:bg-white/[0.08]", !on);
+        b.classList.toggle("hover:border-white/25", !on);
+        b.classList.toggle("hover:text-zinc-50", !on);
+      } else {
+        b.classList.toggle("bg-white/10", on);
+        b.classList.toggle("text-zinc-50", on);
+        b.classList.toggle("text-zinc-400", !on);
+        b.classList.toggle("hover:bg-white/5", !on);
+        b.classList.toggle("hover:text-zinc-200", !on);
+      }
     });
     document.querySelectorAll(".mob-nav").forEach(b => {
       const on = b.dataset.nav === view;
-      b.classList.toggle("bg-white/10", on);
-      b.classList.toggle("text-zinc-50", on);
-      b.classList.toggle("text-zinc-400", !on);
+      if (b.classList.contains("mob-nav-ceo")) {
+        b.classList.toggle("bg-zinc-50", on);
+        b.classList.toggle("text-zinc-950", on);
+        b.classList.toggle("border-zinc-50", on);
+        b.classList.toggle("bg-white/[0.06]", !on);
+        b.classList.toggle("text-zinc-100", !on);
+        b.classList.toggle("border-white/20", !on);
+      } else {
+        b.classList.toggle("bg-white/10", on);
+        b.classList.toggle("text-zinc-50", on);
+        b.classList.toggle("border-white/20", on);
+        b.classList.toggle("text-zinc-400", !on);
+        b.classList.toggle("border-white/10", !on);
+      }
     });
     if (view === "threads") loadPosts(true);
     if (view === "tiktok") { loadTikTok(true); pollTikTokStatus(); }
     if (view === "video") loadVideos(true);
     if (view === "qa" && !qaAuditRunning && !qaVisualReviewRunning) loadAudits(true);
     if (view === "docs" && !isExtracting) loadDocs(false, true);
+    if (view === "ceo") {
+      const box = $("ceo-messages");
+      if (box && ceoMessages.length) box.scrollTop = box.scrollHeight;
+      if (ceoInitialized && !ceoRunning && !ceoActiveJobId) loadCeoHistory(true);
+    }
     window.scrollTo(0, 0);
     refreshIcons();
   }
+
+  async function doLogout() {
+    try {
+      await fetch("/api/logout", { method: "POST" });
+    } catch (e) { /* bỏ qua */ }
+    try {
+      sessionStorage.removeItem("ceo_active_job_id");
+    } catch (e) {}
+    window.location.href = "/login";
+  }
+
+  if ($("btn-logout-pc")) $("btn-logout-pc").addEventListener("click", doLogout);
+  if ($("btn-logout-mob")) $("btn-logout-mob").addEventListener("click", doLogout);
 
   document.querySelectorAll("[data-nav]").forEach(b => {
     b.addEventListener("click", () => setView(b.dataset.nav));
@@ -3459,10 +3676,10 @@
   ttSetTabs();
   ttSyncPresets();
   setInterval(() => { if (activeView === "tiktok" || ttWasRunning) pollTikTokStatus(); }, 2000);
-  setView("threads");
   setTabs();
   syncPresets();
   refreshIcons();
+  loadPosts(true);
   loadTikTok(true);
   loadAudits(true);
   loadDocs(false, true);
@@ -3482,6 +3699,659 @@
     };
     window.addEventListener("scroll", onScrollActivity, { passive: true, capture: true });
   })();
+
+  // ---- CEO AI ----
+  const CEO_MAX_FILE_BYTES = 15 * 1024 * 1024;
+  const CEO_MAX_FILES = 10;
+  const CEO_MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+  const CEO_ALLOWED_EXTS = new Set(["pdf", "png", "jpg", "jpeg", "webp"]);
+  const CEO_JOB_STORAGE_KEY = "ceo_active_job_id";
+  const ceoWelcomeHtml = $("ceo-welcome") ? $("ceo-welcome").outerHTML : "";
+  let ceoInitialized = false;
+  let ceoMessages = [];
+  let ceoHistory = [];
+  let ceoPendingFiles = [];
+  let ceoRunning = false;
+  let ceoActiveJobId = "";
+  let ceoPollTimer = null;
+  let ceoPollFailStreak = 0;
+  let ceoDraftStore = new Map();
+
+  function formatCeoBytes(bytes) {
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    return Math.max(1, Math.round(bytes / 1024)) + " KB";
+  }
+
+  function formatCeoInline(raw) {
+    let s = esc(String(raw || ""));
+    const codeTokens = [];
+    s = s.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = codeTokens.length;
+      codeTokens.push(`<code class="px-1.5 py-0.5 rounded bg-white/10 border border-white/10 text-zinc-100 font-mono text-[12px]">${code}</code>`);
+      return `\u0000CODE${idx}\u0000`;
+    });
+    s = s.replace(/\*\*\*([^\s*](?:[^*\n]*?[^\s*])?)\*\*\*/g, '<strong class="text-zinc-50 font-semibold"><em class="italic">$1</em></strong>');
+    s = s.replace(/\*\*([^\s*](?:[^*\n]*?[^\s*])?)\*\*/g, '<strong class="text-zinc-50 font-semibold">$1</strong>');
+    s = s.replace(/(^|[^*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?!\*)/g, '$1<em class="italic text-zinc-100">$2</em>');
+    s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || "");
+    return s;
+  }
+
+  function formatCeoText(raw) {
+    const lines = String(raw || "").replace(/\r\n?/g, "\n").split("\n");
+    const blocks = [];
+    let listItems = [];
+    let paraLines = [];
+
+    const flushList = () => {
+      if (!listItems.length) return;
+      blocks.push(`<ul class="my-1.5 space-y-1 pl-4 list-disc marker:text-zinc-500">${listItems.join("")}</ul>`);
+      listItems = [];
+    };
+
+    const flushPara = () => {
+      if (!paraLines.length) return;
+      blocks.push(`<p class="leading-relaxed my-1 first:mt-0 last:mb-0">${paraLines.join("<br>")}</p>`);
+      paraLines = [];
+    };
+
+    for (const line of lines) {
+      if (!line.trim()) {
+        flushList();
+        flushPara();
+        continue;
+      }
+      if (/^\s*---+\s*$/.test(line)) {
+        flushList();
+        flushPara();
+        blocks.push('<hr class="my-2.5 border-0 border-t border-white/10">');
+        continue;
+      }
+      const headMatch = /^\s*#{2,3}\s+(.+)$/.exec(line);
+      if (headMatch) {
+        flushList();
+        flushPara();
+        blocks.push(`<div class="text-sm font-semibold text-zinc-50 mt-2.5 mb-1 first:mt-0">${formatCeoInline(headMatch[1].trim())}</div>`);
+        continue;
+      }
+      const listMatch = /^\s*[\*\-]\s+(.+)$/.exec(line);
+      if (listMatch) {
+        flushPara();
+        listItems.push(`<li class="leading-relaxed">${formatCeoInline(listMatch[1].trim())}</li>`);
+        continue;
+      }
+      flushList();
+      paraLines.push(formatCeoInline(line));
+    }
+    flushList();
+    flushPara();
+    return blocks.join("");
+  }
+
+  function renderCeoPendingFiles() {
+    const box = $("ceo-file-chips");
+    if (!box) return;
+    if (!ceoPendingFiles.length) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = ceoPendingFiles.map((f, idx) => `
+      <div class="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.04] border border-white/10 px-2.5 py-1 text-xs text-zinc-200 shrink-0">
+        <i data-lucide="paperclip" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>
+        <span class="truncate max-w-[150px] sm:max-w-[220px]">${esc(f.name)}</span>
+        <span class="text-[11px] text-zinc-500 shrink-0 tabular-nums">${esc(formatCeoBytes(f.size))}</span>
+        <button type="button" data-ceo-rm-idx="${idx}" aria-label="Gỡ tệp ${esc(f.name)}" class="ml-0.5 w-5 h-5 rounded hover:bg-white/10 text-zinc-400 hover:text-zinc-100 flex items-center justify-center shrink-0 leading-none">×</button>
+      </div>
+    `).join("");
+    box.classList.remove("hidden");
+    refreshIcons();
+  }
+
+  function clearCeoPendingFiles() {
+    ceoPendingFiles = [];
+    if ($("ceo-file-input")) $("ceo-file-input").value = "";
+    renderCeoPendingFiles();
+  }
+
+  function removeCeoPendingFile(idx) {
+    if (idx < 0 || idx >= ceoPendingFiles.length) return;
+    ceoPendingFiles.splice(idx, 1);
+    if ($("ceo-file-input")) $("ceo-file-input").value = "";
+    renderCeoPendingFiles();
+  }
+
+  function addCeoPendingFiles(fileList) {
+    const incoming = Array.from(fileList || []);
+    if (!incoming.length) return;
+    let totalBytes = ceoPendingFiles.reduce((sum, f) => sum + (f.size || 0), 0);
+    let added = 0;
+    let warnMsg = "";
+
+    for (const file of incoming) {
+      const name = String(file.name || "");
+      const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+      if (!CEO_ALLOWED_EXTS.has(ext)) {
+        warnMsg = "Chỉ hỗ trợ tệp .pdf, .png, .jpg, .jpeg hoặc .webp";
+        continue;
+      }
+      if (file.size <= 0) {
+        warnMsg = `Tệp '${name}' bị rỗng (0 byte)`;
+        continue;
+      }
+      if (file.size > CEO_MAX_FILE_BYTES) {
+        warnMsg = `Tệp '${name}' vượt quá giới hạn tối đa 15 MB`;
+        continue;
+      }
+      const key = `${name}::${file.size}::${file.lastModified || 0}`;
+      if (ceoPendingFiles.some(x => `${x.name}::${x.size}::${x.lastModified || 0}` === key)) {
+        continue;
+      }
+      if (ceoPendingFiles.length >= CEO_MAX_FILES) {
+        warnMsg = `Chỉ được đính kèm tối đa ${CEO_MAX_FILES} tệp mỗi lần gửi`;
+        break;
+      }
+      if (totalBytes + file.size > CEO_MAX_TOTAL_BYTES) {
+        warnMsg = "Tổng dung lượng tệp đính kèm vượt quá giới hạn 50 MB";
+        continue;
+      }
+      ceoPendingFiles.push(file);
+      totalBytes += file.size;
+      added++;
+    }
+    if ($("ceo-file-input")) $("ceo-file-input").value = "";
+    if (warnMsg) toast(warnMsg);
+    if (added > 0) renderCeoPendingFiles();
+  }
+
+  function setCeoBusyUi(on, label = "") {
+    ceoRunning = on;
+    $("ceo-btn-send").disabled = on;
+    $("ceo-btn-attach").disabled = on;
+    $("ceo-btn-send").innerHTML = on
+      ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span class="hidden sm:inline">Đang chạy...</span>'
+      : '<i data-lucide="send" class="w-4 h-4"></i><span class="hidden sm:inline">Gửi lệnh</span>';
+    $("ceo-status-badge").textContent = on ? (label || "Đang xử lý...") : "Sẵn sàng";
+    refreshIcons();
+  }
+
+  function renderCeoArtifact(art, idxKey) {
+    if (!art || !art.type) return "";
+    if (art.type === "video") {
+      return `
+        <div class="mt-2.5 rounded-xl border border-white/10 bg-[#09090b] p-3">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="text-xs font-medium text-zinc-100 truncate">${esc(art.title || art.filename || "Video mới")}</div>
+            <span class="badge tabular-nums shrink-0">${Number(art.duration || 0).toFixed(0)}s</span>
+          </div>
+          <video controls playsinline preload="metadata" src="${esc(art.url)}" class="w-full max-h-72 rounded-lg bg-black mb-2.5"></video>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn text-xs" data-ceo-act="dl-video" data-url="${esc(art.download_url)}" data-filename="${esc(art.filename || "video.mp4")}"><i data-lucide="download" class="w-3.5 h-3.5"></i>Tải MP4</button>
+            <button type="button" class="btn text-xs" data-ceo-act="open-video" data-id="${Number(art.id || 0)}"><i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>Mở Video Studio</button>
+          </div>
+        </div>`;
+    }
+    if (art.type === "video_draft") {
+      ceoDraftStore.set(idxKey, art);
+      return `
+        <div class="mt-2.5 rounded-xl border border-indigo-500/25 bg-[#09090b] p-3">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-xs font-semibold text-zinc-100 inline-flex items-center gap-1.5"><i data-lucide="clapperboard" class="w-3.5 h-3.5 text-indigo-400"></i>Bản nháp Video Studio</span>
+            <span class="badge text-zinc-400">${esc(art.theme || "linear-dark")}</span>
+          </div>
+          <p class="text-xs text-zinc-400 line-clamp-3 mb-2.5 break-words">${esc(art.content || "")}</p>
+          <button type="button" class="cta min-h-[34px] py-1.5 px-3 text-xs" data-ceo-act="open-video-draft" data-draft-key="${esc(idxKey)}"><i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>Mở trong Video Studio</button>
+        </div>`;
+    }
+    if (art.type === "document") {
+      return `
+        <div class="mt-2.5 rounded-xl border border-emerald-500/25 bg-[#09090b] p-3">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-xs font-semibold text-zinc-100 truncate">${esc(art.title || art.filename || "Tài liệu")}</span>
+            <span class="badge text-emerald-300 shrink-0">${esc(art.doc_status || "Hợp lệ")}</span>
+          </div>
+          ${art.summary ? `<p class="text-xs text-zinc-400 mb-2.5 break-words">${esc(art.summary)}</p>` : ""}
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="cta min-h-[34px] py-1.5 px-3 text-xs" data-ceo-act="dl-xlsx" data-url="${esc(art.download_url)}" data-filename="document_ai_${Number(art.id || 0) || "item"}.xlsx"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>Tải Excel (.xlsx)</button>
+            <button type="button" class="btn text-xs" data-ceo-act="open-doc" data-id="${Number(art.id || 0)}"><i data-lucide="eye" class="w-3.5 h-3.5"></i>Xem ở Docs AI</button>
+          </div>
+        </div>`;
+    }
+    if (art.type === "document_batch") {
+      return `
+        <div class="mt-2.5 rounded-xl border border-sky-500/25 bg-[#09090b] p-3">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-semibold text-zinc-100 truncate">${esc(art.batch_name || `Gộp lô (${Number(art.count || 0)} tài liệu)`)}</span>
+            <span class="badge text-sky-300 shrink-0 tabular-nums">${Number(art.count || 0)}/${Number(art.total_files || art.count || 0)} tệp</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="cta min-h-[34px] py-1.5 px-3 text-xs" data-ceo-act="dl-xlsx" data-url="${esc(art.download_url)}" data-filename="document_ai_batch.xlsx"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>Tải Excel gộp cả lô (.xlsx)</button>
+            <button type="button" class="btn text-xs" data-ceo-act="open-doc-batch" data-batch-id="${esc(art.batch_id || "")}"><i data-lucide="folder-kanban" class="w-3.5 h-3.5"></i>Xem lô ở Docs AI</button>
+          </div>
+        </div>`;
+    }
+    if (art.type === "audit") {
+      const score = Number(art.health_score || 0);
+      const tone = scoreTone(score);
+      return `
+        <div class="mt-2.5 rounded-xl border border-white/10 bg-[#09090b] p-3">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-xs font-semibold text-zinc-100 truncate">${esc(art.url || "")}</span>
+            <span class="badge ${tone.text} tabular-nums shrink-0">Health: ${score}/100</span>
+          </div>
+          <div class="text-[11px] text-zinc-400 mb-2.5 flex flex-wrap gap-3 tabular-nums">
+            <span>Nghiêm trọng: ${Number(art.critical_count || 0)}</span>
+            <span>Cảnh báo: ${Number(art.warning_count || 0)}</span>
+            ${art.ux_score != null ? `<span>UI/UX Vision: ${Number(art.ux_score)}/100</span>` : ""}
+          </div>
+          <button type="button" class="btn text-xs" data-ceo-act="open-audit" data-id="${Number(art.id || 0)}"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>Xem chi tiết QA</button>
+        </div>`;
+    }
+    if (art.type === "nav" && art.target) {
+      return `
+        <button type="button" class="btn text-xs mt-2 mr-1.5" data-ceo-act="open-tab" data-target="${esc(art.target)}">
+          <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i><span>${esc(art.label || "Mở tab")}</span>
+        </button>`;
+    }
+    return "";
+  }
+
+  function renderCeoMessages() {
+    const box = $("ceo-messages");
+    if (!ceoMessages.length) {
+      box.innerHTML = ceoWelcomeHtml;
+      refreshIcons();
+      return;
+    }
+    ceoDraftStore = new Map();
+    box.innerHTML = ceoMessages.map((m, mIdx) => {
+      if (m.role === "user") {
+        const atts = Array.isArray(m.attachments) && m.attachments.length
+          ? m.attachments
+          : (Array.isArray(m.fileNames) && m.fileNames.length
+              ? m.fileNames.map(fn => ({ name: fn, size: 0 }))
+              : (m.fileName ? [{ name: m.fileName, size: 0 }] : []));
+        const fileTag = atts.length
+          ? `<div class="flex flex-wrap gap-1 mb-1.5">${atts.map(att => {
+              const fn = att?.name || "";
+              const sz = Number(att?.size || 0);
+              const szHtml = sz > 0 ? `<span class="text-emerald-200/70 tabular-nums shrink-0">(${esc(formatCeoBytes(sz))})</span>` : "";
+              return `<div class="inline-flex items-center gap-1.5 text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded-md px-2 py-0.5 max-w-full"><i data-lucide="paperclip" class="w-3 h-3 shrink-0"></i><span class="truncate max-w-[180px]">${esc(fn)}</span>${szHtml}</div>`;
+            }).join("")}</div>`
+          : "";
+        return `
+          <div class="flex justify-end">
+            <div class="max-w-[88%] sm:max-w-[75%] rounded-2xl rounded-br-sm bg-zinc-800/90 border border-white/10 px-3.5 py-2.5 text-sm text-zinc-100 break-words">
+              ${fileTag}
+              <div class="leading-relaxed">${esc(m.text).replace(/\n/g, "<br>")}</div>
+            </div>
+          </div>`;
+      }
+
+      const stepsHtml = (m.steps && m.steps.length)
+        ? `<div class="mb-2.5 space-y-1.5 border-l border-white/10 pl-3">
+             ${m.steps.map(st => {
+               const icon = st.status === "running"
+                 ? '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-sky-400 shrink-0"></i>'
+                 : (st.status === "error"
+                     ? '<i data-lucide="alert-circle" class="w-3.5 h-3.5 text-rose-400 shrink-0"></i>'
+                     : '<i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-400 shrink-0"></i>');
+               const dur = st.elapsed_ms ? ` <span class="text-zinc-500 tabular-nums">(${(st.elapsed_ms / 1000).toFixed(1)}s)</span>` : "";
+               const sum = st.summary ? `<div class="text-[11px] text-zinc-400 break-words">${esc(st.summary)}</div>` : "";
+               return `<div><div class="flex items-center gap-1.5 text-xs text-zinc-200">${icon}<span>${esc(st.label || st.tool)}</span>${dur}</div>${sum}</div>`;
+             }).join("")}
+           </div>`
+        : "";
+
+      const runningBanner = m.status === "running"
+        ? `<div class="flex items-center gap-2 text-xs text-zinc-300 mb-2"><i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-zinc-200 shrink-0"></i><span>${esc(m.currentStep || "Đang xử lý...")}</span></div>`
+        : "";
+
+      const bodyHtml = m.reply
+        ? `<div class="text-sm leading-relaxed break-words ${m.status === "error" ? "text-rose-300" : "text-zinc-200"}">${formatCeoText(m.reply)}</div>`
+        : (m.status === "running" ? "" : `<div class="text-xs text-zinc-500">Không có phản hồi.</div>`);
+
+      const artsHtml = (m.artifacts || []).map((a, aIdx) => renderCeoArtifact(a, `${mIdx}_${aIdx}`)).join("");
+      const modelFoot = m.modelUsed ? `<div class="mt-2 text-[10px] text-zinc-500">Model: ${esc(m.modelUsed)}</div>` : "";
+
+      return `
+        <div class="flex justify-start">
+          <div class="w-full sm:max-w-[85%] rounded-2xl rounded-bl-sm bg-[#16161a] border border-white/10 px-3.5 py-3">
+            ${runningBanner}
+            ${stepsHtml}
+            ${bodyHtml}
+            ${artsHtml ? `<div class="mt-1">${artsHtml}</div>` : ""}
+            ${modelFoot}
+          </div>
+        </div>`;
+    }).join("");
+    box.scrollTop = box.scrollHeight;
+    refreshIcons();
+  }
+
+  function stopCeoPolling() {
+    if (ceoPollTimer) {
+      clearTimeout(ceoPollTimer);
+      ceoPollTimer = null;
+    }
+  }
+
+  async function pollCeoJob(jobId) {
+    stopCeoPolling();
+    if (!jobId) return;
+    ceoActiveJobId = jobId;
+    try { sessionStorage.setItem(CEO_JOB_STORAGE_KEY, jobId); } catch (e) {}
+
+    let msg = ceoMessages.find(m => m.role === "assistant" && m.jobId === jobId);
+    if (!msg) {
+      msg = {
+        role: "assistant",
+        jobId,
+        status: "running",
+        currentStep: "Đang kết nối lại phiên CEO AI...",
+        steps: [],
+        reply: "",
+        modelUsed: "",
+        artifacts: [],
+      };
+      ceoMessages.push(msg);
+      renderCeoMessages();
+    }
+
+    try {
+      const data = await api(`/api/ceo/jobs/${encodeURIComponent(jobId)}`, {}, 10000);
+      ceoPollFailStreak = 0;
+      msg.status = data.status;
+      msg.currentStep = data.current_step || "";
+      msg.steps = data.steps || [];
+      msg.reply = data.reply || "";
+      msg.modelUsed = data.model_used || "";
+      msg.artifacts = data.artifacts || [];
+
+      if (data.status === "running") {
+        setCeoBusyUi(true, data.current_step || "Đang xử lý...");
+        renderCeoMessages();
+        ceoPollTimer = setTimeout(() => pollCeoJob(jobId), 1500);
+        return;
+      }
+
+      ceoActiveJobId = "";
+      try { sessionStorage.removeItem(CEO_JOB_STORAGE_KEY); } catch (e) {}
+      setCeoBusyUi(false);
+      if (data.status === "done" && data.reply) {
+        ceoHistory.push({ role: "assistant", text: data.reply.slice(0, 2000) });
+        if (ceoHistory.length > 16) ceoHistory = ceoHistory.slice(-16);
+      }
+      renderCeoMessages();
+    } catch (err) {
+      if (err && /Không tìm thấy phiên/i.test(err.message || "")) {
+        ceoActiveJobId = "";
+        try { sessionStorage.removeItem(CEO_JOB_STORAGE_KEY); } catch (e) {}
+        msg.status = "error";
+        msg.reply = "Phiên xử lý trước đã hết hạn hoặc máy chủ vừa khởi động lại.";
+        setCeoBusyUi(false);
+        renderCeoMessages();
+        return;
+      }
+      ceoPollFailStreak += 1;
+      if (ceoPollFailStreak <= 15) {
+        ceoPollTimer = setTimeout(() => pollCeoJob(jobId), 2000);
+      } else {
+        setCeoBusyUi(false);
+        msg.status = "error";
+        msg.reply = "Mất kết nối tạm thời khi theo dõi tiến trình. Vui lòng thử gửi lại.";
+        renderCeoMessages();
+      }
+    }
+  }
+
+  function mapServerCeoMessage(item) {
+    const role = item?.role === "assistant" ? "assistant" : "user";
+    if (role === "user") {
+      const atts = Array.isArray(item.attachments) ? item.attachments : [];
+      return {
+        id: item.id,
+        role: "user",
+        text: String(item.content || ""),
+        attachments: atts,
+        fileNames: atts.map(a => a?.name).filter(Boolean),
+        createdAt: item.created_at || "",
+      };
+    }
+    return {
+      id: item.id,
+      role: "assistant",
+      status: "done",
+      steps: Array.isArray(item.steps) ? item.steps : [],
+      reply: String(item.content || ""),
+      modelUsed: String(item.model_used || ""),
+      artifacts: Array.isArray(item.artifacts) ? item.artifacts : [],
+      createdAt: item.created_at || "",
+    };
+  }
+
+  function syncCeoHistoryBuffer() {
+    const next = [];
+    for (const m of ceoMessages) {
+      const role = m.role === "assistant" ? "assistant" : "user";
+      const txt = String(role === "assistant" ? (m.reply || "") : (m.text || "")).trim();
+      if (txt) {
+        next.push({ role, text: txt.slice(0, 2000) });
+      }
+    }
+    ceoHistory = next.slice(-16);
+  }
+
+  async function loadCeoHistory(silent = true) {
+    if (ceoRunning || ceoActiveJobId) return;
+    try {
+      const data = await api("/api/ceo/history");
+      if (ceoRunning || ceoActiveJobId) return;
+      ceoMessages = (data.messages || []).map(mapServerCeoMessage);
+      syncCeoHistoryBuffer();
+      renderCeoMessages();
+
+      const serverJobId = String(data.active_job_id || "").trim();
+      if (serverJobId) {
+        setCeoBusyUi(true, "Đang đồng bộ tiến trình CEO AI...");
+        pollCeoJob(serverJobId);
+      } else {
+        try { sessionStorage.removeItem(CEO_JOB_STORAGE_KEY); } catch (e) {}
+        setCeoBusyUi(false);
+      }
+    } catch (err) {
+      if (!silent) toast("Lỗi tải lịch sử CEO AI: " + (err?.message || "Không thể kết nối"));
+    }
+  }
+
+  function resizeCeoInput() {
+    const el = $("ceo-input");
+    if (!el) return;
+    if (!el.value) {
+      el.style.height = "";
+      return;
+    }
+    el.style.height = "auto";
+    el.style.height = Math.max(44, Math.min(el.scrollHeight, 112)) + "px";
+  }
+
+  function resetCeoChatUi() {
+    stopCeoPolling();
+    ceoActiveJobId = "";
+    ceoMessages = [];
+    ceoHistory = [];
+    clearCeoPendingFiles();
+    setCeoBusyUi(false);
+    try { sessionStorage.removeItem(CEO_JOB_STORAGE_KEY); } catch (e) {}
+    renderCeoMessages();
+  }
+
+  async function sendCeoCommand() {
+    if (ceoRunning) return;
+    const text = $("ceo-input").value.trim();
+    if (!text && !ceoPendingFiles.length) {
+      toast("Hãy nhập câu lệnh tiếng Việt hoặc đính kèm tệp PDF/ảnh");
+      $("ceo-input").focus();
+      return;
+    }
+
+    const filesToSend = [...ceoPendingFiles];
+    const attachmentsMeta = filesToSend.map(f => ({ name: f.name, size: f.size }));
+    const fileNames = attachmentsMeta.map(a => a.name);
+    const userDisplay = text || (
+      filesToSend.length > 1
+        ? `Trích xuất dữ liệu từ ${filesToSend.length} tệp đính kèm`
+        : "Trích xuất dữ liệu từ tệp đính kèm"
+    );
+
+    ceoMessages.push({ role: "user", text: userDisplay, attachments: attachmentsMeta, fileNames });
+    ceoHistory.push({ role: "user", text: userDisplay });
+    if (ceoHistory.length > 16) ceoHistory = ceoHistory.slice(-16);
+
+    $("ceo-input").value = "";
+    $("ceo-input").style.height = "";
+    clearCeoPendingFiles();
+
+    setCeoBusyUi(true, "Đang gửi lệnh...");
+    renderCeoMessages();
+
+    try {
+      const fd = new FormData();
+      fd.append("message", text);
+      fd.append("history", JSON.stringify(ceoHistory.slice(-11, -1)));
+      filesToSend.forEach(f => fd.append("files", f));
+
+      const res = await api("/api/ceo", { method: "POST", body: fd }, filesToSend.length ? 60000 : 30000);
+      ceoMessages.push({
+        role: "assistant",
+        jobId: res.job_id,
+        status: "running",
+        currentStep: "Đang điều phối tác vụ...",
+        steps: [],
+        reply: "",
+        modelUsed: "",
+        artifacts: [],
+      });
+      renderCeoMessages();
+      pollCeoJob(res.job_id);
+    } catch (err) {
+      setCeoBusyUi(false);
+      ceoMessages.push({
+        role: "assistant",
+        status: "error",
+        steps: [],
+        reply: err.message || "Không thể gửi lệnh tới CEO AI.",
+        artifacts: [],
+      });
+      renderCeoMessages();
+      toast("Lỗi: " + (err.message || "Không thể gửi lệnh"));
+    }
+  }
+
+  $("ceo-btn-attach").addEventListener("click", () => $("ceo-file-input").click());
+  $("ceo-file-input").addEventListener("change", (e) => {
+    if (e.target.files && e.target.files.length) addCeoPendingFiles(e.target.files);
+  });
+  $("ceo-file-chips").addEventListener("click", (e) => {
+    if (ceoRunning) return;
+    const rmBtn = e.target.closest("[data-ceo-rm-idx]");
+    if (!rmBtn) return;
+    const idx = Number(rmBtn.dataset.ceoRmIdx);
+    if (!Number.isNaN(idx)) removeCeoPendingFile(idx);
+  });
+  $("ceo-btn-send").addEventListener("click", sendCeoCommand);
+  $("ceo-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendCeoCommand();
+    }
+  });
+  $("ceo-input").addEventListener("input", resizeCeoInput);
+  $("ceo-chips").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-ceo-prompt]");
+    if (!chip) return;
+    $("ceo-input").value = chip.dataset.ceoPrompt;
+    resizeCeoInput();
+    $("ceo-input").focus();
+  });
+  $("ceo-btn-new").addEventListener("click", () => {
+    if (ceoRunning || ceoActiveJobId) {
+      toast("CEO AI đang xử lý lệnh, vui lòng đợi hoàn tất trước khi tạo cuộc trò chuyện mới.");
+      return;
+    }
+    if (!ceoMessages.length) {
+      if (ceoPendingFiles.length) clearCeoPendingFiles();
+      return;
+    }
+    openConfirm({
+      title: "Bắt đầu cuộc trò chuyện mới?",
+      desc: "Lịch sử chat CEO AI trên cả PC và iPhone sẽ được xóa để bắt đầu phiên mới (dữ liệu đã lưu ở 5 tab còn lại vẫn được giữ nguyên).",
+      confirmLabel: "Tạo mới",
+      onConfirm: async () => {
+        await api("/api/ceo/history/clear", { method: "POST" });
+        resetCeoChatUi();
+        toast("Đã bắt đầu cuộc trò chuyện mới");
+      },
+    });
+  });
+
+  $("ceo-messages").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-ceo-act]");
+    if (!btn) return;
+    const act = btn.dataset.ceoAct;
+    if (act === "open-tab") {
+      setView(btn.dataset.target);
+    } else if (act === "open-audit") {
+      qaPanelClosed = false;
+      selectedAuditId = Number(btn.dataset.id) || null;
+      setView("qa");
+    } else if (act === "open-doc") {
+      docPanelClosed = false;
+      selectedBatchId = null;
+      selectedDocId = Number(btn.dataset.id) || null;
+      setView("docs");
+    } else if (act === "open-doc-batch") {
+      docPanelClosed = false;
+      selectedDocId = null;
+      selectedBatchId = btn.dataset.batchId || null;
+      selectedBatchChildId = null;
+      setView("docs");
+    } else if (act === "dl-xlsx") {
+      downloadFile(btn.dataset.url, btn.dataset.filename || "document_ai.xlsx");
+    } else if (act === "dl-video") {
+      downloadFile(btn.dataset.url, btn.dataset.filename || "video.mp4");
+    } else if (act === "open-video") {
+      activeVideoId = Number(btn.dataset.id) || null;
+      setView("video");
+      await loadVideos(true);
+      const v = vsCache.find(x => x.id === activeVideoId);
+      if (v) showVideo(v);
+    } else if (act === "open-video-draft") {
+      const draft = ceoDraftStore.get(btn.dataset.draftKey);
+      if (!draft) return;
+      openVideoStudioWith(draft.content || "");
+      if (draft.voice && [...$("vs-voice").options].some(o => o.value === draft.voice)) {
+        $("vs-voice").value = draft.voice;
+      }
+      if (draft.theme && [...$("vs-theme").options].some(o => o.value === draft.theme)) {
+        $("vs-theme").value = draft.theme;
+      }
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      if (ceoActiveJobId) {
+        pollCeoJob(ceoActiveJobId);
+      } else if (activeView === "ceo") {
+        loadCeoHistory(true);
+      }
+    }
+  });
+
+  ceoInitialized = true;
+  setView("ceo");
+  loadCeoHistory(true);
 
   pollStatus();
   setInterval(pollStatus, 2000);
