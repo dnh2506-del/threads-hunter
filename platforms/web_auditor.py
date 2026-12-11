@@ -1,8 +1,10 @@
 import base64
 import io
+import ipaddress
 import json
 import os
 import re
+import socket
 import time
 import uuid
 from pathlib import Path
@@ -393,6 +395,46 @@ _DOM_INSPECT_JS = """
 """
 
 
+def _ip_is_private(ip_str: str) -> bool:
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return True
+    return (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_reserved
+        or ip_obj.is_multicast
+        or ip_obj.is_unspecified
+    )
+
+
+def _is_blocked_host(host: str) -> bool:
+    clean = (host or "").strip().lower().rstrip(".")
+    if not clean:
+        return True
+    if clean in {"localhost", "localhost.localdomain"} or clean.endswith(".localhost") or clean.endswith(".local"):
+        return True
+    try:
+        ipaddress.ip_address(clean)
+        return _ip_is_private(clean)
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(clean, None)
+    except socket.gaierror:
+        return False
+    for info in infos:
+        sockaddr = info[4]
+        if not sockaddr:
+            continue
+        resolved_ip = sockaddr[0].split("%", 1)[0]
+        if _ip_is_private(resolved_ip):
+            return True
+    return False
+
+
 def normalize_url(raw_url: str) -> str:
     url = (raw_url or "").strip()
     if not url:
@@ -402,6 +444,10 @@ def normalize_url(raw_url: str) -> str:
     parsed = urlparse(url)
     if not parsed.netloc or "." not in parsed.netloc and parsed.hostname != "localhost":
         raise ValueError("URL không hợp lệ. Ví dụ: https://example.com")
+    if _is_blocked_host(parsed.hostname or ""):
+        raise ValueError(
+            "Không thể kiểm thử địa chỉ nội bộ/riêng tư (localhost, 192.168.x.x, 10.x.x.x...)."
+        )
     return url
 
 

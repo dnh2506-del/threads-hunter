@@ -10,10 +10,23 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, Response
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+
+load_dotenv()
+
+from core.auth import (  # noqa: E402
+    AuthMiddleware,
+    check_pin,
+    clear_attempts,
+    clear_session_cookie,
+    is_locked_out,
+    register_failed_attempt,
+    set_session_cookie,
+)
 
 from core.browser import open_browser
 from core.notifier import TelegramNotifier
@@ -56,8 +69,10 @@ if hasattr(sys.stdout, "reconfigure"):
 
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_FILE = BASE_DIR / "templates" / "index.html"
+LOGIN_FILE = BASE_DIR / "templates" / "login.html"
 
 app = FastAPI(title="Threads Hunter • AI Command Center")
+app.add_middleware(AuthMiddleware)
 AUDITS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static/audits", StaticFiles(directory=str(AUDITS_DIR)), name="audits")
 VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
@@ -84,6 +99,10 @@ _state: dict[str, Any] = {
 def _set_state(**kwargs: Any) -> None:
     with _state_lock:
         _state.update(kwargs)
+
+
+class LoginRequest(BaseModel):
+    pin: str = Field("", max_length=128)
 
 
 class HuntRequest(BaseModel):
@@ -176,6 +195,33 @@ def _serialize(row: dict[str, Any]) -> dict[str, Any]:
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(INDEX_FILE, media_type="text/html")
+
+
+@app.get("/login")
+def login_page() -> FileResponse:
+    return FileResponse(LOGIN_FILE, media_type="text/html")
+
+
+@app.post("/api/login")
+def api_login(req: LoginRequest, request: Request, response: Response) -> dict[str, bool]:
+    ip = request.client.host if request.client else "unknown"
+    if is_locked_out(ip):
+        raise HTTPException(
+            status_code=429,
+            detail="Bạn đã nhập sai mã PIN quá nhiều lần. Vui lòng thử lại sau 5 phút.",
+        )
+    if not check_pin(req.pin):
+        register_failed_attempt(ip)
+        raise HTTPException(status_code=401, detail="Mã PIN không đúng.")
+    clear_attempts(ip)
+    set_session_cookie(response)
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def api_logout(response: Response) -> dict[str, bool]:
+    clear_session_cookie(response)
+    return {"ok": True}
 
 
 @app.get("/apple-touch-icon.png")
