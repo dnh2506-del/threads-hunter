@@ -13,6 +13,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import time
 import uuid
 from dataclasses import dataclass
@@ -38,19 +39,29 @@ from platforms.video_studio import create_video, parse_storyboard, revise_video
 from platforms.web_auditor import VisualReviewError, audit_website, run_visual_review
 
 MAX_STEPS = 5
+MAX_TOOL_CALLS_PER_TURN = 4
+MAX_TOTAL_TOOL_CALLS = 10
 MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # 15 MB
 MAX_ATTACHMENT_FILES = 10
 MAX_TOTAL_ATTACHMENT_BYTES = 50 * 1024 * 1024  # 50 MB
 ALLOWED_ATTACHMENT_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xml"}
 
 _GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.6-flash")
-_GROQ_MODEL = "llama-3.3-70b-versatile"
+_GROQ_MODEL = "openai/gpt-oss-120b"
+_GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
 _GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 _GEMINI_TIMEOUT: tuple[int, int] = (10, 60)
 _GROQ_TIMEOUT: tuple[int, int] = (10, 60)
+_MODEL_COOLDOWN_SECONDS = 60.0
+_MODEL_COOLDOWN_UNTIL: dict[str, float] = {}
+_DOTENV_LOADED = False
 
 _FORBIDDEN_NAME_RE = re.compile(
     r"(delete|clear|remove|drop|unlink|purge|destroy)", re.IGNORECASE
+)
+_TELEGRAM_INTENT_RE = re.compile(
+    r"\b(?:telegram|tele)\b|(?:nhắn|nhan|gửi|gui|bắn|ban)\s+(?:sang\s+|qua\s+)?(?:bot|tele)\b",
+    re.IGNORECASE,
 )
 
 _SECRET_ENV_NAMES = (
@@ -80,7 +91,10 @@ def _redact_secrets(text: str) -> str:
     """Loại bỏ API key, token, cookie hoặc PIN khỏi mọi chuỗi trả về/log."""
     cleaned = str(text or "")
     cleaned = re.sub(r"([?&]key=)[^&\s]+", r"\1[REDACTED]", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"(x-goog-api-key['\"]?\s*:\s*['\"]?)[^\s,'\"}\]]+", r"\1[REDACTED]", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9._\-]+", r"\1[REDACTED]", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"AIza[0-9A-Za-z_\-]{20,}", "[REDACTED]", cleaned)
+    cleaned = re.sub(r"gsk_[0-9A-Za-z_\-]{20,}", "[REDACTED]", cleaned)
     cleaned = re.sub(r"(bot)[0-9]{5,}:[A-Za-z0-9_\-]+", r"\1[REDACTED]", cleaned)
     cleaned = re.sub(r"(th_session=)[^;\s]+", r"\1[REDACTED]", cleaned, flags=re.IGNORECASE)
     for env_name in _SECRET_ENV_NAMES:
@@ -91,8 +105,31 @@ def _redact_secrets(text: str) -> str:
 
 
 def _log_ceo_error(context: str, detail: Any) -> None:
-    """In chi tiết lỗi đã che bí mật ra Terminal để debug, không đẩy ra khung chat."""
-    print(f"[CEO AI] {context}: {_redact_secrets(str(detail))}", flush=True)
+    """In chi tiết lỗi đã che bí mật ra Terminal an toàn với mọi encoding (kể cả cp1252)."""
+    line = f"[CEO AI] {context}: {_redact_secrets(str(detail))}"
+    try:
+        encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+        safe_line = line.encode(encoding, errors="replace").decode(encoding, errors="replace")
+        print(safe_line, flush=True)
+    except Exception:
+        try:
+            ascii_line = line.encode("ascii", errors="replace").decode("ascii")
+            print(ascii_line, flush=True)
+        except Exception:
+            pass
+
+
+def _safe_step_update(
+    on_step_update: Callable[[str, list[dict[str, Any]]], None] | None,
+    current_step: str,
+    steps_log: list[dict[str, Any]],
+) -> None:
+    if not on_step_update:
+        return
+    try:
+        on_step_update(current_step, list(steps_log))
+    except Exception as exc:  # noqa: BLE001
+        _log_ceo_error("on_step_update callback", exc)
 
 
 def _classify_error(exc: Exception | None) -> str:
@@ -118,6 +155,31 @@ def _classify_error(exc: Exception | None) -> str:
     if "http 5" in msg or "500" in msg or "502" in msg or "503" in msg or "504" in msg:
         return "server"
     return "other"
+
+
+def _mark_model_cooldown(model_name: str, exc: Exception) -> None:
+    if _classify_error(exc) == "rate_limit":
+        _MODEL_COOLDOWN_UNTIL[model_name] = time.time() + _MODEL_COOLDOWN_SECONDS
+
+
+def _order_chain_with_cooldown(chain: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    if not chain:
+        return []
+    now = time.time()
+    ready: list[tuple[str, str]] = []
+    cooling: list[tuple[float, int, tuple[str, str]]] = []
+    for idx, item in enumerate(chain):
+        model_name = item[1]
+        until = _MODEL_COOLDOWN_UNTIL.get(model_name, 0.0)
+        if until <= now:
+            _MODEL_COOLDOWN_UNTIL.pop(model_name, None)
+            ready.append(item)
+        else:
+            cooling.append((until, idx, item))
+    if ready:
+        return ready
+    cooling.sort(key=lambda entry: (entry[0], entry[1]))
+    return [entry[2] for entry in cooling]
 
 
 def format_friendly_ceo_error(
@@ -165,6 +227,7 @@ class CeoRuntime:
         attachments: list[tuple[str, bytes]] | None = None,
         on_step_update: Callable[[str, list[dict[str, Any]]], None] | None = None,
         steps_log: list[dict[str, Any]] | None = None,
+        allow_telegram: bool = False,
     ) -> None:
         self.locks = locks
         self.attachments: list[tuple[str, bytes]] = list(attachments or [])
@@ -173,6 +236,9 @@ class CeoRuntime:
         self._on_step_update = on_step_update
         self._steps_log = steps_log if steps_log is not None else []
         self.tool_records: list[dict[str, Any]] = []
+        self.allow_telegram: bool = bool(allow_telegram)
+        self.attachments_extracted: bool = False
+        self._last_extract_summary: dict[str, Any] | None = None
 
     def add_artifact(self, artifact: dict[str, Any]) -> None:
         kind = str(artifact.get("type") or "")
@@ -191,8 +257,7 @@ class CeoRuntime:
         self.artifacts.append(artifact)
 
     def report_progress(self, text: str) -> None:
-        if self._on_step_update:
-            self._on_step_update(text, list(self._steps_log))
+        _safe_step_update(self._on_step_update, text, self._steps_log)
 
     def clear_attachments(self) -> None:
         self.attachments.clear()
@@ -578,10 +643,38 @@ NGUYÊN TẮC VẬN HÀNH BẮT BUỘC:
    - Nếu người dùng muốn ghép nhiều clip quay sẵn (Auto-Edit Clip) -> giải thích rằng Auto-Edit cần chọn 2-15 file clip video trực tiếp ở tab Video Studio -> chế độ Auto-Edit Clip.
 6. KHI CÓ FILE ĐÍNH KÈM: Nếu tin nhắn báo có 1 hoặc nhiều tệp PDF/ảnh/XML đính kèm trên RAM và người dùng muốn bóc tách/đọc/kiểm tra hóa đơn/CV/tài liệu, hãy gọi `extract_attached_document` MỘT LẦN với `doc_mode` phù hợp (`invoice`, `cv`, hoặc `general`) - công cụ sẽ tự động trích xuất tuần tự toàn bộ các tệp đính kèm. Nếu kết quả trả về có `needs_review=true` hoặc danh sách `warnings` không rỗng, BẮT BUỘC nêu rõ trạng thái cần xem lại và liệt kê đầy đủ các cảnh báo đó trong câu trả lời cuối cùng.
 7. KHI WORKER BÁO BẬN: Nếu một công cụ trả về `busy: true`, không thử lặp lại vô hạn — hãy báo rõ cho người dùng biết tiến trình ở tab đó đang chạy và đợi hoàn tất.
-8. Khi trả lời kết quả cuối cùng, chỉ nêu đúng số liệu, tên mục, điểm số và đường dẫn nhận được từ tool; tuyệt đối không bịa thêm kết quả."""
+8. Khi trả lời kết quả cuối cùng, chỉ nêu đúng số liệu, tên mục, điểm số và đường dẫn nhận được từ tool; tuyệt đối không bịa thêm kết quả.
+9. ĐỊNH DẠNG TRÌNH BÀY: Ưu tiên trình bày bằng gạch đầu dòng súc tích, dễ đọc; chỉ dùng bảng Markdown ngắn gọn (tối đa 4-5 cột) khi thật sự cần so sánh số liệu nhiều dòng."""
 
 
 # ---------------------------------------------------------------- Helpers
+def _parse_bool(value: Any, default: bool = False) -> bool:
+    """Chuyển đổi tham số boolean an toàn (tránh bool('false') == True)."""
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    if isinstance(value, (int, float)):
+        if value == 1:
+            return True
+        if value == 0:
+            return False
+        return default
+    if isinstance(value, str):
+        s = value.strip().lower()
+        if s in ("true", "1", "yes", "on"):
+            return True
+        if s in ("false", "0", "no", "off", ""):
+            return False
+        return default
+    return default
+
+
+def _message_allows_telegram(message: str) -> bool:
+    """Chỉ cho phép gửi Telegram khi tin nhắn gốc của người dùng nhắc tới Telegram/gửi bot."""
+    return bool(_TELEGRAM_INTENT_RE.search(str(message or "")))
+
+
 def _clamp_int(value: Any, default: int, lo: int, hi: int) -> int:
     try:
         n = int(value)
@@ -763,8 +856,10 @@ async def _tool_hunt_threads(args: dict[str, Any], ctx: CeoRuntime) -> dict[str,
 
     keyword = str(args.get("keyword") or "").strip()[:200]
     scrolls = _clamp_int(args.get("scrolls"), 5, 1, 20)
-    min_likes = _clamp_int(args.get("min_likes"), 100, 0, 1_000_000)
-    auto_send = bool(args.get("auto_send_telegram", False))
+    min_likes = _clamp_int(args.get("min_likes"), 100, 1, 1_000_000)
+    auto_send = _parse_bool(args.get("auto_send_telegram"), default=False)
+    if not ctx.allow_telegram:
+        auto_send = False
 
     try:
         res = await asyncio.to_thread(
@@ -896,8 +991,10 @@ async def _tool_hunt_tiktok(args: dict[str, Any], ctx: CeoRuntime) -> dict[str, 
 
     keyword = str(args.get("keyword") or "").strip()[:200]
     scroll_count = _clamp_int(args.get("scroll_count"), 3, 1, 10)
-    min_likes = _clamp_int(args.get("min_likes"), 1000, 0, 50_000_000)
-    auto_send = bool(args.get("auto_send_telegram", False))
+    min_likes = _clamp_int(args.get("min_likes"), 1000, 1, 50_000_000)
+    auto_send = _parse_bool(args.get("auto_send_telegram"), default=False)
+    if not ctx.allow_telegram:
+        auto_send = False
 
     try:
         res = await asyncio.to_thread(
@@ -917,13 +1014,7 @@ async def _tool_hunt_tiktok(args: dict[str, Any], ctx: CeoRuntime) -> dict[str, 
         await ctx.locks.release("tiktok")
 
 
-async def _tool_send_item_to_telegram(args: dict[str, Any], _ctx: CeoRuntime) -> dict[str, Any]:
-    platform = str(args.get("platform") or "").strip().lower()
-    try:
-        row_id = int(args.get("row_id"))
-    except (TypeError, ValueError):
-        return {"ok": False, "message": "row_id không hợp lệ."}
-
+def _send_item_to_telegram_sync(platform: str, row_id: int) -> dict[str, Any]:
     notifier = TelegramNotifier()
     if not notifier.is_configured:
         return {"ok": False, "message": "Chưa cấu hình TELEGRAM_BOT_TOKEN / MY_CHAT_ID trong .env."}
@@ -955,11 +1046,32 @@ async def _tool_send_item_to_telegram(args: dict[str, Any], _ctx: CeoRuntime) ->
     return {"ok": False, "message": "platform chỉ hỗ trợ 'threads' hoặc 'tiktok'."}
 
 
+async def _tool_send_item_to_telegram(args: dict[str, Any], ctx: CeoRuntime) -> dict[str, Any]:
+    if not ctx.allow_telegram:
+        return {
+            "ok": False,
+            "blocked": True,
+            "message": "Bị chặn gửi Telegram vì tin nhắn gốc của người dùng không yêu cầu gửi Telegram.",
+        }
+    platform = str(args.get("platform") or "").strip().lower()
+    if platform not in ("threads", "tiktok"):
+        return {"ok": False, "message": "platform chỉ hỗ trợ 'threads' hoặc 'tiktok'."}
+    try:
+        row_id = int(args.get("row_id"))
+    except (TypeError, ValueError):
+        return {"ok": False, "message": "row_id không hợp lệ."}
+
+    try:
+        return await asyncio.to_thread(_send_item_to_telegram_sync, platform, row_id)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "message": f"Gửi Telegram thất bại: {_redact_secrets(str(exc))}"}
+
+
 async def _tool_audit_web_url(args: dict[str, Any], ctx: CeoRuntime) -> dict[str, Any]:
     url = str(args.get("url") or "").strip()[:500]
     if not url:
         return {"ok": False, "message": "Thiếu URL cần kiểm thử QA."}
-    include_visual = bool(args.get("include_visual_review", False))
+    include_visual = _parse_bool(args.get("include_visual_review"), default=False)
 
     ok, busy_msg = ctx.locks.try_acquire("audit")
     if not ok:
@@ -1061,7 +1173,7 @@ async def _tool_run_audit_visual_review(args: dict[str, Any], ctx: CeoRuntime) -
         row_id = int(args.get("audit_row_id"))
     except (TypeError, ValueError):
         return {"ok": False, "message": "audit_row_id không hợp lệ."}
-    force = bool(args.get("force", False))
+    force = _parse_bool(args.get("force"), default=False)
 
     with Storage() as storage:
         row = storage.get_audit(row_id)
@@ -1088,6 +1200,10 @@ async def _tool_run_audit_visual_review(args: dict[str, Any], ctx: CeoRuntime) -
         except Exception:
             pass
 
+    ok, busy_msg = ctx.locks.try_acquire("audit")
+    if not ok:
+        return {"ok": False, "busy": True, "message": busy_msg}
+
     try:
         review = await asyncio.to_thread(
             run_visual_review, row["audit_id"], row.get("final_url") or row["url"]
@@ -1109,14 +1225,53 @@ async def _tool_run_audit_visual_review(args: dict[str, Any], ctx: CeoRuntime) -
         return {"ok": True, "cached": False, "visual_review": review}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "message": _redact_secrets(str(exc))}
+    finally:
+        await ctx.locks.release("audit")
 
 
 async def _tool_extract_attached_document(args: dict[str, Any], ctx: CeoRuntime) -> dict[str, Any]:
+    if ctx.attachments_extracted:
+        return {
+            "ok": True,
+            "already_extracted": True,
+            "message": "Các tệp đính kèm trong lượt này đã được trích xuất và lưu trước đó, bỏ qua gọi lặp để tránh lưu trùng.",
+            "summary": ctx._last_extract_summary or {},
+        }
     if not ctx.attachments:
         return {
             "ok": False,
             "message": "Chưa có tệp PDF, ảnh hoặc XML đính kèm trong tin nhắn này. Hãy chọn tệp bằng nút ghim trước khi gửi.",
         }
+    if len(ctx.attachments) > MAX_ATTACHMENT_FILES:
+        return {
+            "ok": False,
+            "message": f"Chỉ cho phép đính kèm tối đa {MAX_ATTACHMENT_FILES} tệp trong một lần gửi.",
+        }
+
+    total_bytes = 0
+    for fname, fbytes in ctx.attachments:
+        clean_name = os.path.basename(str(fname or "attachment"))
+        ext = os.path.splitext(clean_name)[1].lower()
+        if ext not in ALLOWED_ATTACHMENT_EXTS:
+            allowed_str = ", ".join(sorted(ALLOWED_ATTACHMENT_EXTS))
+            return {
+                "ok": False,
+                "message": f"Tệp '{clean_name}' có định dạng '{ext or '(không có)'}' không được hỗ trợ (chỉ nhận {allowed_str}).",
+            }
+        if not isinstance(fbytes, (bytes, bytearray)) or len(fbytes) == 0:
+            return {"ok": False, "message": f"Tệp '{clean_name}' bị rỗng (0 byte) hoặc không hợp lệ."}
+        if len(fbytes) > MAX_ATTACHMENT_BYTES:
+            max_mb = MAX_ATTACHMENT_BYTES // (1024 * 1024)
+            return {"ok": False, "message": f"Tệp '{clean_name}' vượt quá giới hạn tối đa {max_mb} MB."}
+        total_bytes += len(fbytes)
+
+    if total_bytes > MAX_TOTAL_ATTACHMENT_BYTES:
+        max_total_mb = MAX_TOTAL_ATTACHMENT_BYTES // (1024 * 1024)
+        return {
+            "ok": False,
+            "message": f"Tổng dung lượng tệp đính kèm vượt quá giới hạn {max_total_mb} MB.",
+        }
+
     doc_mode = str(args.get("doc_mode") or "general").strip().lower()
     if doc_mode not in MODE_LABELS:
         doc_mode = "general"
@@ -1243,7 +1398,16 @@ async def _tool_extract_attached_document(args: dict[str, Any], ctx: CeoRuntime)
             "message": f"Không thể trích xuất tệp nào: {err_preview}",
         }
 
+    ctx.attachments_extracted = True
     review_count = sum(1 for r in results if r.get("ok") and r.get("needs_review"))
+    ctx._last_extract_summary = {
+        "total": total,
+        "succeeded": len(saved_ids),
+        "failed": failed_count,
+        "doc_ids": list(saved_ids),
+        "batch_download_url": batch_download_url,
+        "titles": [r.get("title") or r.get("filename", "") for r in results if r.get("ok")][:10],
+    }
     payload: dict[str, Any] = {
         "ok": True,
         "total": total,
@@ -1333,7 +1497,7 @@ async def _tool_create_ai_video(args: dict[str, Any], ctx: CeoRuntime) -> dict[s
     content = str(args.get("content") or "").strip()[:6000]
     if not content:
         return {"ok": False, "message": "Thiếu nội dung để dựng video."}
-    use_ai = bool(args.get("use_ai", True))
+    use_ai = _parse_bool(args.get("use_ai"), default=True)
     voice_key, _ = resolve_persona(str(args.get("voice") or ""))
     theme = normalize_theme(str(args.get("theme") or "")) or "linear-dark"
 
@@ -1532,7 +1696,23 @@ def _post_rest_sync(
     try:
         resp = requests.post(url, json=payload, headers=headers, timeout=timeout)
         resp.raise_for_status()
-        return resp.json()
+        try:
+            data = resp.json()
+        except (ValueError, json.JSONDecodeError) as exc:
+            snippet = ""
+            try:
+                snippet = str(resp.text or "")[:160]
+            except Exception:
+                snippet = ""
+            raise CeoApiError(
+                f"Phản hồi API không phải JSON hợp lệ: {_redact_secrets(snippet or str(exc))}",
+                kind="other",
+            ) from exc
+        if not isinstance(data, dict):
+            raise CeoApiError("Phản hồi API không đúng cấu trúc JSON object.", kind="other")
+        return data
+    except CeoApiError:
+        raise
     except requests.Timeout as exc:
         raise CeoApiError(f"API timeout: {_redact_secrets(str(exc))}", kind="timeout") from exc
     except requests.ConnectionError as exc:
@@ -1575,20 +1755,35 @@ def _build_user_prompt_text(message: str, attachments: list[tuple[str, bytes]]) 
     return text
 
 
-def _build_gemini_contents(history: list[dict[str, str]], user_text: str) -> list[dict[str, Any]]:
+def _build_gemini_contents(history: Any, user_text: str) -> list[dict[str, Any]]:
     contents: list[dict[str, Any]] = []
-    for item in history[-10:]:
+    safe_history = history[-10:] if isinstance(history, list) else []
+    for item in safe_history:
+        if not isinstance(item, dict):
+            continue
         role = "model" if item.get("role") == "assistant" else "user"
-        txt = str(item.get("text") or "").strip()
-        if txt:
-            contents.append({"role": role, "parts": [{"text": txt[:2000]}]})
-    contents.append({"role": "user", "parts": [{"text": user_text}]})
+        txt = str(item.get("text") or "").strip()[:2000]
+        if not txt:
+            continue
+        if contents and contents[-1]["role"] == role:
+            prev = contents[-1]["parts"][0]["text"]
+            contents[-1]["parts"][0]["text"] = f"{prev}\n\n{txt}"
+        else:
+            contents.append({"role": role, "parts": [{"text": txt}]})
+    if contents and contents[-1]["role"] == "user":
+        prev = contents[-1]["parts"][0]["text"]
+        contents[-1]["parts"][0]["text"] = f"{prev}\n\n{user_text}" if prev else user_text
+    else:
+        contents.append({"role": "user", "parts": [{"text": user_text}]})
     return contents
 
 
-def _build_groq_messages(history: list[dict[str, str]], user_text: str) -> list[dict[str, Any]]:
+def _build_groq_messages(history: Any, user_text: str) -> list[dict[str, Any]]:
     messages: list[dict[str, Any]] = [{"role": "system", "content": _SYSTEM_PROMPT}]
-    for item in history[-10:]:
+    safe_history = history[-10:] if isinstance(history, list) else []
+    for item in safe_history:
+        if not isinstance(item, dict):
+            continue
         role = "assistant" if item.get("role") == "assistant" else "user"
         txt = str(item.get("text") or "").strip()
         if txt:
@@ -1625,6 +1820,8 @@ def _summarize_tool_result(tool_name: str, res: dict[str, Any]) -> str:
     if tool_name == "audit_web_url":
         return f"Health {res.get('health_score', 0)}/100 ({res.get('final_url', '')})"
     if tool_name == "extract_attached_document":
+        if res.get("already_extracted"):
+            return "Đã bóc tách tệp đính kèm trước đó (bỏ qua trùng lặp)"
         total = int(res.get("total") or 1)
         if total > 1:
             failed = int(res.get("failed") or 0)
@@ -1656,8 +1853,7 @@ async def _run_tool_step(
         "elapsed_ms": 0,
     }
     steps_log.append(entry)
-    if on_step_update:
-        on_step_update(f"Đang thực hiện: {label}...", list(steps_log))
+    _safe_step_update(on_step_update, f"Đang thực hiện: {label}...", steps_log)
 
     t0 = time.perf_counter()
     res = await _execute_tool(tool_name, args, ctx)
@@ -1675,8 +1871,7 @@ async def _run_tool_step(
             "result": res,
         }
     )
-    if on_step_update:
-        on_step_update(f"Xong: {label}", list(steps_log))
+    _safe_step_update(on_step_update, f"Xong: {label}", steps_log)
     return res
 
 
@@ -1695,8 +1890,17 @@ async def _try_gemini_model(
     tools_payload = [{"functionDeclarations": _to_gemini_declarations(TOOL_SPECS)}]
     contents = _build_gemini_contents(history, user_text)
     had_tools = False
+    total_tool_calls = 0
 
     for _step in range(MAX_STEPS + 1):
+        if _step == MAX_STEPS or total_tool_calls >= MAX_TOTAL_TOOL_CALLS:
+            if ctx.tool_records:
+                _safe_step_update(on_step_update, f"Đang tổng hợp kết quả ({model})...", steps_log)
+                synthesis_prompt = _build_synthesis_prompt(user_text, ctx.tool_records)
+                reply = await _synthesize_with_gemini(api_key, model, history, synthesis_prompt)
+                return reply, had_tools
+            break
+
         payload = {
             "systemInstruction": {"parts": [{"text": _SYSTEM_PROMPT}]},
             "contents": contents,
@@ -1729,12 +1933,21 @@ async def _try_gemini_model(
         contents.append(cand_content)
         had_tools = True
 
+        allowed_this_turn = min(MAX_TOOL_CALLS_PER_TURN, max(0, MAX_TOTAL_TOOL_CALLS - total_tool_calls))
         response_parts: list[dict[str, Any]] = []
-        for fc_part in fn_calls:
+        for idx, fc_part in enumerate(fn_calls):
             fc = fc_part["functionCall"]
             fn_name = str(fc.get("name") or "")
             fn_args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
-            tool_result = await _run_tool_step(fn_name, fn_args, ctx, steps_log, on_step_update)
+            if idx < allowed_this_turn:
+                tool_result = await _run_tool_step(fn_name, fn_args, ctx, steps_log, on_step_update)
+                total_tool_calls += 1
+            else:
+                tool_result = {
+                    "ok": False,
+                    "skipped": True,
+                    "message": "Đã đạt giới hạn số lần gọi công cụ trong lượt/phiên này. Hãy tổng hợp kết quả đã có.",
+                }
             response_parts.append(
                 {
                     "functionResponse": {
@@ -1744,6 +1957,12 @@ async def _try_gemini_model(
                 }
             )
         contents.append({"role": "user", "parts": response_parts})
+
+    if ctx.tool_records:
+        _safe_step_update(on_step_update, f"Đang tổng hợp kết quả ({model})...", steps_log)
+        synthesis_prompt = _build_synthesis_prompt(user_text, ctx.tool_records)
+        reply = await _synthesize_with_gemini(api_key, model, history, synthesis_prompt)
+        return reply, had_tools
 
     return "Đã thực hiện đủ các bước xử lý theo yêu cầu của bạn. Bạn kiểm tra kết quả bên dưới nhé.", had_tools
 
@@ -1755,15 +1974,25 @@ async def _try_groq_model(
     ctx: CeoRuntime,
     steps_log: list[dict[str, Any]],
     on_step_update: Callable[[str, list[dict[str, Any]]], None] | None,
+    model: str = _GROQ_MODEL,
 ) -> tuple[str, bool]:
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
     tools_payload = _to_openai_tools(TOOL_SPECS)
     messages = _build_groq_messages(history, user_text)
     had_tools = False
+    total_tool_calls = 0
 
     for _step in range(MAX_STEPS + 1):
+        if _step == MAX_STEPS or total_tool_calls >= MAX_TOTAL_TOOL_CALLS:
+            if ctx.tool_records:
+                _safe_step_update(on_step_update, f"Đang tổng hợp kết quả ({model})...", steps_log)
+                synthesis_prompt = _build_synthesis_prompt(user_text, ctx.tool_records)
+                reply = await _synthesize_with_groq(api_key, history, synthesis_prompt, model=model)
+                return reply, had_tools
+            break
+
         payload = {
-            "model": _GROQ_MODEL,
+            "model": model,
             "messages": messages,
             "tools": tools_payload,
             "tool_choice": "auto",
@@ -1777,6 +2006,8 @@ async def _try_groq_model(
         if not isinstance(msg, dict):
             raise RuntimeError("Groq trả về message không hợp lệ.")
         tool_calls = msg.get("tool_calls") or []
+        if not isinstance(tool_calls, list):
+            tool_calls = []
 
         if not tool_calls:
             reply_text = str(msg.get("content") or "").strip()
@@ -1784,10 +2015,17 @@ async def _try_groq_model(
                 raise RuntimeError("Groq trả về nội dung rỗng.")
             return reply_text, had_tools
 
-        messages.append(msg)
+        messages.append(
+            {
+                "role": "assistant",
+                "content": msg.get("content") or "",
+                "tool_calls": tool_calls,
+            }
+        )
         had_tools = True
 
-        for tc in tool_calls:
+        allowed_this_turn = min(MAX_TOOL_CALLS_PER_TURN, max(0, MAX_TOTAL_TOOL_CALLS - total_tool_calls))
+        for idx, tc in enumerate(tool_calls):
             fn_obj = tc.get("function") or {}
             fn_name = str(fn_obj.get("name") or "")
             raw_args = fn_obj.get("arguments") or "{}"
@@ -1795,7 +2033,15 @@ async def _try_groq_model(
                 parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
             except Exception:
                 parsed_args = {}
-            tool_result = await _run_tool_step(fn_name, parsed_args, ctx, steps_log, on_step_update)
+            if idx < allowed_this_turn:
+                tool_result = await _run_tool_step(fn_name, parsed_args, ctx, steps_log, on_step_update)
+                total_tool_calls += 1
+            else:
+                tool_result = {
+                    "ok": False,
+                    "skipped": True,
+                    "message": "Đã đạt giới hạn số lần gọi công cụ trong lượt/phiên này. Hãy tổng hợp kết quả đã có.",
+                }
             messages.append(
                 {
                     "role": "tool",
@@ -1804,6 +2050,12 @@ async def _try_groq_model(
                     "content": json.dumps(tool_result, ensure_ascii=False),
                 }
             )
+
+    if ctx.tool_records:
+        _safe_step_update(on_step_update, f"Đang tổng hợp kết quả ({model})...", steps_log)
+        synthesis_prompt = _build_synthesis_prompt(user_text, ctx.tool_records)
+        reply = await _synthesize_with_groq(api_key, history, synthesis_prompt, model=model)
+        return reply, had_tools
 
     return "Đã thực hiện xong chuỗi tác vụ theo yêu cầu của bạn.", had_tools
 
@@ -1874,10 +2126,11 @@ async def _synthesize_with_groq(
     api_key: str,
     history: list[dict[str, str]],
     synthesis_prompt: str,
+    model: str = _GROQ_MODEL,
 ) -> str:
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
     payload = {
-        "model": _GROQ_MODEL,
+        "model": model,
         "messages": _build_groq_messages(history, synthesis_prompt),
         "temperature": 0.2,
     }
@@ -1908,17 +2161,17 @@ async def _synthesize_after_tools(
     if not remaining_chain or not ctx.tool_records:
         return None
     synthesis_prompt = _build_synthesis_prompt(user_text, ctx.tool_records)
-    for fb_provider, fb_model in remaining_chain:
+    for fb_provider, fb_model in _order_chain_with_cooldown(remaining_chain):
         try:
-            if on_step_update:
-                on_step_update(f"Đang tổng hợp kết quả ({fb_model})...", list(steps_log))
+            _safe_step_update(on_step_update, f"Đang tổng hợp kết quả ({fb_model})...", steps_log)
             if fb_provider == "gemini" and gemini_key:
                 reply = await _synthesize_with_gemini(gemini_key, fb_model, history, synthesis_prompt)
                 return reply, fb_model
             if fb_provider == "groq" and groq_key:
-                reply = await _synthesize_with_groq(groq_key, history, synthesis_prompt)
+                reply = await _synthesize_with_groq(groq_key, history, synthesis_prompt, model=fb_model)
                 return reply, fb_model
         except Exception as exc:  # noqa: BLE001
+            _mark_model_cooldown(fb_model, exc)
             _log_ceo_error(f"synthesis {fb_model}", exc)
             error_kinds.append(_classify_error(exc))
     return None
@@ -1932,7 +2185,10 @@ async def run_ceo_orchestration(
     on_step_update: Callable[[str, list[dict[str, Any]]], None] | None = None,
 ) -> dict[str, Any]:
     """Điểm vào chính cho CEO Bot: chạy tuần tự Gemini -> Groq (không gửi tools sang OpenRouter)."""
-    load_dotenv(override=True)
+    global _DOTENV_LOADED
+    if not _DOTENV_LOADED:
+        load_dotenv(override=False)
+        _DOTENV_LOADED = True
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
 
@@ -1945,11 +2201,12 @@ async def run_ceo_orchestration(
         _log_ceo_error("config", "Thiếu cả GEMINI_API_KEY và GROQ_API_KEY trong .env.")
         raise CeoUserError("Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY trên máy chủ.")
 
-    chain: list[tuple[str, str]] = []
+    raw_chain: list[tuple[str, str]] = []
     if gemini_key:
-        chain.extend(("gemini", m) for m in _GEMINI_MODELS)
+        raw_chain.extend(("gemini", m) for m in _GEMINI_MODELS)
     if groq_key:
-        chain.append(("groq", _GROQ_MODEL))
+        raw_chain.extend(("groq", m) for m in _GROQ_MODELS)
+    chain = _order_chain_with_cooldown(raw_chain)
 
     steps_log: list[dict[str, Any]] = []
     ctx = CeoRuntime(
@@ -1957,6 +2214,7 @@ async def run_ceo_orchestration(
         attachments=attachments,
         on_step_update=on_step_update,
         steps_log=steps_log,
+        allow_telegram=_message_allows_telegram(message),
     )
     error_kinds: list[str] = []
     user_text = _build_user_prompt_text(message, ctx.attachments)
@@ -1964,16 +2222,16 @@ async def run_ceo_orchestration(
     try:
         for idx, (provider, model_name) in enumerate(chain):
             try:
-                if on_step_update and not steps_log:
+                if not steps_log:
                     label = f"Đang phân tích lệnh ({model_name})..." if idx == 0 else f"Đang chuyển sang {model_name}..."
-                    on_step_update(label, list(steps_log))
+                    _safe_step_update(on_step_update, label, steps_log)
                 if provider == "gemini":
                     reply, _ = await _try_gemini_model(
                         gemini_key, model_name, history, user_text, ctx, steps_log, on_step_update
                     )
                 else:
                     reply, _ = await _try_groq_model(
-                        groq_key, history, user_text, ctx, steps_log, on_step_update
+                        groq_key, history, user_text, ctx, steps_log, on_step_update, model=model_name
                     )
                 return {
                     "reply": reply,
@@ -1982,6 +2240,7 @@ async def run_ceo_orchestration(
                     "artifacts": ctx.artifacts,
                 }
             except Exception as exc:  # noqa: BLE001
+                _mark_model_cooldown(model_name, exc)
                 _log_ceo_error(model_name, exc)
                 error_kinds.append(_classify_error(exc))
                 if steps_log:

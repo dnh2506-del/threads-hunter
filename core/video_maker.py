@@ -1297,7 +1297,7 @@ def _call_ai_chain(
     ensure_product_scene: bool = False,
     reject_cjk: bool = False,
 ) -> tuple[dict[str, Any], str]:
-    """Gemini Flash hiện hành (theo document_ai/web_auditor) -> Groq llama-3.3-70b-versatile -> openrouter/free."""
+    """Gemini Flash hiện hành (theo document_ai/web_auditor) -> Groq openai/gpt-oss-120b -> openrouter/free."""
     load_dotenv(override=True)
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
@@ -1360,19 +1360,19 @@ def _call_ai_chain(
         to = budget_timeout()
         if to is None:
             errors.append("hết ngân sách 60s")
-        elif _is_model_on_cooldown("groq:llama-3.3-70b-versatile"):
+        elif _is_model_on_cooldown("groq:openai/gpt-oss-120b"):
             errors.append("groq: cooldown 429")
         else:
             try:
                 body = _post_json(
                     "https://api.groq.com/openai/v1/chat/completions",
                     {"Content-Type": "application/json", "Authorization": f"Bearer {groq_key}"},
-                    {"model": "llama-3.3-70b-versatile", "temperature": 0.7, "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]},
+                    {"model": "openai/gpt-oss-120b", "temperature": 0.7, "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]},
                     timeout=to,
                 )
-                return finish(str(body["choices"][0]["message"]["content"] or ""), "llama-3.3-70b-versatile")
+                return finish(str(body["choices"][0]["message"]["content"] or ""), "openai/gpt-oss-120b")
             except Exception as exc:  # noqa: BLE001
-                _record_model_429("groq:llama-3.3-70b-versatile", exc)
+                _record_model_429("groq:openai/gpt-oss-120b", exc)
                 errors.append(f"groq: {type(exc).__name__}")
 
     if not bad(or_key):

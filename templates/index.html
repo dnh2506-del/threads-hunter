@@ -83,6 +83,36 @@
       .toast-safe-bottom { bottom: 1.5rem; }
     }
     #ceo-messages { -webkit-overflow-scrolling: touch; }
+    .ceo-table-wrap {
+      margin: 0.5rem 0;
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(9,9,11,.55);
+    }
+    .ceo-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      line-height: 1.45;
+      text-align: left;
+    }
+    .ceo-table thead th {
+      background: rgba(255,255,255,.05);
+      color: #fafafa;
+      font-weight: 600;
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(255,255,255,.10);
+      white-space: nowrap;
+    }
+    .ceo-table tbody td {
+      color: #d4d4d8;
+      padding: 6px 10px;
+      border-bottom: 1px solid rgba(255,255,255,.06);
+      vertical-align: top;
+    }
+    .ceo-table tbody tr:last-child td { border-bottom: 0; }
+    .ceo-table tbody tr:hover td { background: rgba(255,255,255,.03); }
     @media (max-width: 1023px) {
       html.ceo-mode,
       html.ceo-mode body {
@@ -3791,6 +3821,62 @@
     return s;
   }
 
+  function splitCeoTableRow(line) {
+    let s = String(line || "").trim();
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+    const cells = [];
+    let cur = "";
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === "\\" && s[i + 1] === "|") {
+        cur += "|";
+        i++;
+      } else if (s[i] === "|") {
+        cells.push(cur.trim());
+        cur = "";
+      } else {
+        cur += s[i];
+      }
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  function parseCeoTableSep(line) {
+    const trimmed = String(line || "").trim();
+    if (!trimmed.includes("|")) return null;
+    const cells = splitCeoTableRow(trimmed);
+    const hasOuterPipes = trimmed.startsWith("|") && trimmed.endsWith("|");
+    if (cells.length < (hasOuterPipes ? 1 : 2)) return null;
+    const aligns = [];
+    for (const c of cells) {
+      if (!/^:?-{1,}:?$/.test(c)) return null;
+      if (c.startsWith(":") && c.endsWith(":")) aligns.push("text-center");
+      else if (c.endsWith(":")) aligns.push("text-right");
+      else aligns.push("text-left");
+    }
+    return aligns;
+  }
+
+  function renderCeoTable(headerCells, aligns, bodyRows) {
+    const colCount = headerCells.length;
+    const ths = headerCells.map((cell, idx) => {
+      const alignCls = aligns[idx] || "text-left";
+      return `<th class="${alignCls}">${formatCeoInline(cell)}</th>`;
+    }).join("");
+    const trs = bodyRows.map(row => {
+      const tds = [];
+      for (let c = 0; c < colCount; c++) {
+        const alignCls = aligns[c] || "text-left";
+        const val = c < row.length ? row[c] : "";
+        tds.push(`<td class="${alignCls}">${formatCeoInline(val)}</td>`);
+      }
+      return `<tr>${tds.join("")}</tr>`;
+    }).join("");
+    const tbody = trs ? `<tbody>${trs}</tbody>` : "";
+    return `<div class="ceo-table-wrap"><table class="ceo-table"><thead><tr>${ths}</tr></thead>${tbody}</table></div>`;
+  }
+
   function formatCeoText(raw) {
     const lines = String(raw || "").replace(/\r\n?/g, "\n").split("\n");
     const blocks = [];
@@ -3809,11 +3895,33 @@
       paraLines = [];
     };
 
-    for (const line of lines) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       if (!line.trim()) {
         flushList();
         flushPara();
         continue;
+      }
+      if (line.includes("|") && i + 1 < lines.length) {
+        const aligns = parseCeoTableSep(lines[i + 1]);
+        if (aligns) {
+          const headerCells = splitCeoTableRow(line);
+          if (headerCells.length === aligns.length) {
+            flushList();
+            flushPara();
+            const bodyRows = [];
+            let j = i + 2;
+            while (j < lines.length) {
+              const rowLine = lines[j];
+              if (!rowLine.trim() || !rowLine.includes("|") || parseCeoTableSep(rowLine)) break;
+              bodyRows.push(splitCeoTableRow(rowLine));
+              j++;
+            }
+            blocks.push(renderCeoTable(headerCells, aligns, bodyRows));
+            i = j - 1;
+            continue;
+          }
+        }
       }
       if (/^\s*---+\s*$/.test(line)) {
         flushList();
