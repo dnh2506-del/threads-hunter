@@ -33,9 +33,14 @@ from core.browser import open_browser
 from core.notifier import TelegramNotifier
 from core.storage import Storage
 from platforms.document_ai import (
+    MAX_FILE_BYTES,
+    _redact_secrets as _redact_doc_secrets,
+    apply_duplicate_invoice_warning,
+    build_invoice_key,
     export_all_documents_xlsx,
     export_document_xlsx,
     extract_document,
+    unpack_extracted_documents,
 )
 from platforms.threads import ThreadsHunter, clean_post_content
 from platforms.tiktok import TikTokBlockedError, TikTokHunter
@@ -1020,6 +1025,7 @@ def api_video_delete(video_id: int) -> dict[str, Any]:
 def _serialize_document(row: dict[str, Any]) -> dict[str, Any]:
     fields: dict[str, Any] = {}
     items: list[dict[str, Any]] = []
+    warnings: list[str] = []
     if row.get("fields_json"):
         try:
             fields = json.loads(row["fields_json"])
@@ -1030,6 +1036,14 @@ def _serialize_document(row: dict[str, Any]) -> dict[str, Any]:
             items = json.loads(row["items_json"])
         except Exception:
             items = []
+    if row.get("warnings_json"):
+        try:
+            raw_warn = json.loads(row["warnings_json"])
+            if isinstance(raw_warn, list):
+                warnings = [str(w) for w in raw_warn if str(w).strip()]
+        except Exception:
+            warnings = []
+    needs_review = bool(row.get("needs_review")) or bool(warnings)
     return {
         "id": row["id"],
         "filename": row["filename"],
@@ -1043,6 +1057,9 @@ def _serialize_document(row: dict[str, Any]) -> dict[str, Any]:
         "fields": fields,
         "items": items,
         "model_used": row.get("model_used") or "",
+        "warnings": warnings,
+        "needs_review": needs_review,
+        "invoice_key": row.get("invoice_key") or "",
         "created_at": _format_vn_time(row.get("created_at")),
     }
 
@@ -1056,7 +1073,9 @@ async def api_extract_document(
     batch_name: str = Form(""),
 ) -> dict[str, Any]:
     try:
-        file_bytes = await file.read()
+        file_bytes = await file.read(MAX_FILE_BYTES + 1)
+        if len(file_bytes) > MAX_FILE_BYTES:
+            raise ValueError("Dung lượng file vượt quá giới hạn tối đa 15 MB.")
         result = await asyncio.to_thread(
             extract_document,
             file_bytes,
@@ -1064,17 +1083,40 @@ async def api_extract_document(
             doc_mode,
             custom_fields,
         )
-        result["batch_id"] = batch_id.strip()
-        result["batch_name"] = batch_name.strip()
+        sub_docs = unpack_extracted_documents(result)
+        eff_batch_id = batch_id.strip()
+        eff_batch_name = batch_name.strip()
+        if len(sub_docs) > 1 and not eff_batch_id:
+            eff_batch_id = f"multi_{uuid.uuid4().hex[:8]}"
+            eff_batch_name = f"{file.filename or 'document'} ({len(sub_docs)} hóa đơn)"
+
+        saved_rows: list[dict[str, Any]] = []
         with Storage() as storage:
-            row_id = storage.save_document(result)
-            row = storage.get_document(row_id)
+            for sub in sub_docs:
+                sub["batch_id"] = eff_batch_id
+                sub["batch_name"] = eff_batch_name
+                inv_key = str(sub.get("invoice_key") or "").strip()
+                if not inv_key and sub.get("doc_mode") == "invoice":
+                    inv_key = build_invoice_key(sub.get("fields") or {})
+                sub["invoice_key"] = inv_key
+                if inv_key:
+                    apply_duplicate_invoice_warning(sub, storage.find_duplicate_invoice(inv_key))
+                row_id = storage.save_document(sub)
+                row = storage.get_document(row_id)
+                if row:
+                    saved_rows.append(_serialize_document(row))
             stats = storage.document_stats()
-        return {"document": _serialize_document(row), "stats": stats}
+        return {
+            "document": saved_rows[0],
+            "documents": saved_rows,
+            "batch_id": eff_batch_id,
+            "batch_name": eff_batch_name,
+            "stats": stats,
+        }
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=400, detail=_redact_doc_secrets(str(exc))) from exc
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail=_redact_doc_secrets(str(exc))) from exc
 
 
 @app.get("/api/documents")
@@ -1448,7 +1490,7 @@ async def api_ceo_run(
             if ext not in ALLOWED_ATTACHMENT_EXTS:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Tệp '{fname}' không đúng định dạng hỗ trợ (chỉ nhận .pdf, .png, .jpg, .jpeg, .webp).",
+                    detail=f"Tệp '{fname}' không đúng định dạng hỗ trợ (chỉ nhận .pdf, .png, .jpg, .jpeg, .webp, .xml).",
                 )
             raw = await f.read(MAX_ATTACHMENT_BYTES + 1)
             if not raw:
@@ -1474,7 +1516,7 @@ async def api_ceo_run(
         await _close_uploads(list(files or []))
 
     if not clean_msg and not attachments:
-        raise HTTPException(status_code=400, detail="Vui lòng nhập câu lệnh hoặc đính kèm tệp PDF/ảnh.")
+        raise HTTPException(status_code=400, detail="Vui lòng nhập câu lệnh hoặc đính kèm tệp PDF, Ảnh hoặc XML.")
     if not clean_msg and attachments:
         clean_msg = (
             f"Hãy trích xuất dữ liệu từ {len(attachments)} tệp đính kèm này."

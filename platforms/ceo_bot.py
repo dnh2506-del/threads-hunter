@@ -25,7 +25,13 @@ from core.browser import open_browser
 from core.notifier import TelegramNotifier
 from core.storage import Storage
 from core.video_maker import PERSONAS, THEMES, normalize_theme, resolve_persona
-from platforms.document_ai import MODE_LABELS, extract_document
+from platforms.document_ai import (
+    MODE_LABELS,
+    apply_duplicate_invoice_warning,
+    build_invoice_key,
+    extract_document,
+    unpack_extracted_documents,
+)
 from platforms.threads import ThreadsHunter, clean_post_content
 from platforms.tiktok import TikTokBlockedError, TikTokHunter
 from platforms.video_studio import create_video, parse_storyboard, revise_video
@@ -35,7 +41,7 @@ MAX_STEPS = 5
 MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # 15 MB
 MAX_ATTACHMENT_FILES = 10
 MAX_TOTAL_ATTACHMENT_BYTES = 50 * 1024 * 1024  # 50 MB
-ALLOWED_ATTACHMENT_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
+ALLOWED_ATTACHMENT_EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xml"}
 
 _GEMINI_MODELS = ("gemini-4-hydrogen", "gemini-3.6-flash")
 _GROQ_MODEL = "llama-3.3-70b-versatile"
@@ -412,9 +418,9 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "name": "extract_attached_document",
         "label": "Bóc tách tài liệu đính kèm (Docs AI)",
         "description": (
-            "Trích xuất dữ liệu có cấu trúc tuần tự cho TẤT CẢ các tệp PDF hoặc ảnh (1 đến 10 tệp) "
-            "mà người dùng vừa đính kèm trong tin nhắn này (xử lý hoàn toàn trên RAM, tự lưu từng kết quả vào Docs AI "
-            "và tạo link tải Excel .xlsx riêng từng tệp lẫn gộp batch khi có từ 2 tệp trở lên)."
+            "Trích xuất dữ liệu có cấu trúc tuần tự cho TẤT CẢ các tệp PDF, ảnh hoặc XML hóa đơn điện tử (1 đến 10 tệp) "
+            "mà người dùng vừa đính kèm trong tin nhắn này (xử lý hoàn toàn trên RAM, tự lưu từng kết quả vào Docs AI, "
+            "tách nhiều hóa đơn trong cùng 1 PDF nếu có, và tạo link tải Excel .xlsx riêng từng tệp lẫn gộp batch)."
         ),
         "parameters": {
             "type": "object",
@@ -570,7 +576,7 @@ NGUYÊN TẮC VẬN HÀNH BẮT BUỘC:
    - Nếu người dùng nói "đẩy sang Video Studio", "soạn nháp", "chuẩn bị nội dung làm video" -> gọi `prepare_video_studio_draft` (nhanh, để người dùng tự kiểm tra/gắn ảnh sản phẩm rồi bấm Tạo).
    - Nếu người dùng nói rõ "tạo video luôn", "dựng video ngay", "render video" -> gọi `create_ai_video`.
    - Nếu người dùng muốn ghép nhiều clip quay sẵn (Auto-Edit Clip) -> giải thích rằng Auto-Edit cần chọn 2-15 file clip video trực tiếp ở tab Video Studio -> chế độ Auto-Edit Clip.
-6. KHI CÓ FILE ĐÍNH KÈM: Nếu tin nhắn báo có 1 hoặc nhiều tệp PDF/ảnh đính kèm trên RAM và người dùng muốn bóc tách/đọc/kiểm tra hóa đơn/CV/tài liệu, hãy gọi `extract_attached_document` MỘT LẦN với `doc_mode` phù hợp (`invoice`, `cv`, hoặc `general`) — công cụ sẽ tự động trích xuất tuần tự toàn bộ các tệp đính kèm.
+6. KHI CÓ FILE ĐÍNH KÈM: Nếu tin nhắn báo có 1 hoặc nhiều tệp PDF/ảnh/XML đính kèm trên RAM và người dùng muốn bóc tách/đọc/kiểm tra hóa đơn/CV/tài liệu, hãy gọi `extract_attached_document` MỘT LẦN với `doc_mode` phù hợp (`invoice`, `cv`, hoặc `general`) - công cụ sẽ tự động trích xuất tuần tự toàn bộ các tệp đính kèm. Nếu kết quả trả về có `needs_review=true` hoặc danh sách `warnings` không rỗng, BẮT BUỘC nêu rõ trạng thái cần xem lại và liệt kê đầy đủ các cảnh báo đó trong câu trả lời cuối cùng.
 7. KHI WORKER BÁO BẬN: Nếu một công cụ trả về `busy: true`, không thử lặp lại vô hạn — hãy báo rõ cho người dùng biết tiến trình ở tab đó đang chạy và đợi hoàn tất.
 8. Khi trả lời kết quả cuối cùng, chỉ nêu đúng số liệu, tên mục, điểm số và đường dẫn nhận được từ tool; tuyệt đối không bịa thêm kết quả."""
 
@@ -1109,7 +1115,7 @@ async def _tool_extract_attached_document(args: dict[str, Any], ctx: CeoRuntime)
     if not ctx.attachments:
         return {
             "ok": False,
-            "message": "Chưa có tệp PDF hoặc ảnh đính kèm trong tin nhắn này. Hãy chọn tệp bằng nút ghim trước khi gửi.",
+            "message": "Chưa có tệp PDF, ảnh hoặc XML đính kèm trong tin nhắn này. Hãy chọn tệp bằng nút ghim trước khi gửi.",
         }
     doc_mode = str(args.get("doc_mode") or "general").strip().lower()
     if doc_mode not in MODE_LABELS:
@@ -1119,7 +1125,7 @@ async def _tool_extract_attached_document(args: dict[str, Any], ctx: CeoRuntime)
     total = len(ctx.attachments)
     batch_id = f"ceo_{uuid.uuid4().hex[:10]}" if total > 1 else ""
     batch_name = (
-        f"CEO AI • {MODE_LABELS.get(doc_mode, 'Tài liệu')} ({total} tệp)"
+        f"CEO AI - {MODE_LABELS.get(doc_mode, 'Tài liệu')} ({total} tệp)"
         if total > 1
         else ""
     )
@@ -1131,49 +1137,74 @@ async def _tool_extract_attached_document(args: dict[str, Any], ctx: CeoRuntime)
     for idx, (fname, fbytes) in enumerate(ctx.attachments, start=1):
         ctx.report_progress(f"Đang bóc tách tài liệu ({idx}/{total}): {fname}...")
         try:
-            result = await asyncio.to_thread(
+            raw_result = await asyncio.to_thread(
                 extract_document,
                 fbytes,
                 fname,
                 doc_mode,
                 custom_fields,
             )
-            result["batch_id"] = batch_id
-            result["batch_name"] = batch_name
-            with Storage() as storage:
-                row_id = storage.save_document(result)
+            sub_docs = unpack_extracted_documents(raw_result)
+            eff_batch_id = batch_id
+            eff_batch_name = batch_name
+            if len(sub_docs) > 1 and not eff_batch_id:
+                eff_batch_id = f"ceo_{uuid.uuid4().hex[:10]}"
+                eff_batch_name = f"CEO AI - {fname} ({len(sub_docs)} hóa đơn)"
 
-            download_url = f"/api/documents/{row_id}/export.xlsx"
-            saved_ids.append(row_id)
-            ctx.add_artifact(
-                {
-                    "type": "document",
-                    "id": row_id,
-                    "filename": result["filename"],
-                    "doc_mode": result["doc_mode"],
-                    "doc_status": result.get("doc_status", "Hợp lệ"),
-                    "title": result.get("title") or result["filename"],
-                    "summary": result.get("summary") or "",
-                    "fields": result.get("fields") or {},
-                    "items_count": len(result.get("items") or []),
-                    "download_url": download_url,
-                }
-            )
-            results.append(
-                {
-                    "ok": True,
-                    "id": row_id,
-                    "filename": result["filename"],
-                    "doc_mode": result["doc_mode"],
-                    "doc_status": result.get("doc_status", "Hợp lệ"),
-                    "title": result.get("title") or "",
-                    "summary": result.get("summary") or "",
-                    "fields": result.get("fields") or {},
-                    "items": (result.get("items") or [])[:10],
-                    "total_items": len(result.get("items") or []),
-                    "download_url": download_url,
-                }
-            )
+            for sub in sub_docs:
+                sub["batch_id"] = eff_batch_id
+                sub["batch_name"] = eff_batch_name
+                with Storage() as storage:
+                    inv_key = str(sub.get("invoice_key") or "").strip()
+                    if not inv_key and sub.get("doc_mode") == "invoice":
+                        inv_key = build_invoice_key(sub.get("fields") or {})
+                    sub["invoice_key"] = inv_key
+                    if inv_key:
+                        apply_duplicate_invoice_warning(sub, storage.find_duplicate_invoice(inv_key))
+                    row_id = storage.save_document(sub)
+
+                download_url = f"/api/documents/{row_id}/export.xlsx"
+                saved_ids.append(row_id)
+                warnings = list(sub.get("warnings") or [])
+                needs_review = bool(sub.get("needs_review")) or bool(warnings)
+                ctx.add_artifact(
+                    {
+                        "type": "document",
+                        "id": row_id,
+                        "filename": sub["filename"],
+                        "doc_mode": sub["doc_mode"],
+                        "doc_status": sub.get("doc_status", "Hợp lệ"),
+                        "needs_review": needs_review,
+                        "warnings": warnings,
+                        "model_used": sub.get("model_used") or "",
+                        "title": sub.get("title") or sub["filename"],
+                        "summary": sub.get("summary") or "",
+                        "fields": sub.get("fields") or {},
+                        "items_count": len(sub.get("items") or []),
+                        "download_url": download_url,
+                    }
+                )
+                results.append(
+                    {
+                        "ok": True,
+                        "id": row_id,
+                        "filename": sub["filename"],
+                        "doc_mode": sub["doc_mode"],
+                        "doc_status": sub.get("doc_status", "Hợp lệ"),
+                        "needs_review": needs_review,
+                        "warnings": warnings,
+                        "model_used": sub.get("model_used") or "",
+                        "title": sub.get("title") or "",
+                        "summary": sub.get("summary") or "",
+                        "fields": sub.get("fields") or {},
+                        "items": (sub.get("items") or [])[:10],
+                        "total_items": len(sub.get("items") or []),
+                        "download_url": download_url,
+                    }
+                )
+            if eff_batch_id and not batch_id:
+                batch_id = eff_batch_id
+                batch_name = eff_batch_name
         except Exception as exc:  # noqa: BLE001
             failed_count += 1
             results.append(
@@ -1194,7 +1225,7 @@ async def _tool_extract_attached_document(args: dict[str, Any], ctx: CeoRuntime)
                 "batch_id": batch_id,
                 "batch_name": batch_name,
                 "count": len(saved_ids),
-                "total_files": total,
+                "total_files": max(total, len(saved_ids)),
                 "failed_count": failed_count,
                 "doc_ids": saved_ids,
                 "download_url": batch_download_url,
@@ -1212,19 +1243,24 @@ async def _tool_extract_attached_document(args: dict[str, Any], ctx: CeoRuntime)
             "message": f"Không thể trích xuất tệp nào: {err_preview}",
         }
 
+    review_count = sum(1 for r in results if r.get("ok") and r.get("needs_review"))
     payload: dict[str, Any] = {
         "ok": True,
         "total": total,
         "succeeded": len(saved_ids),
         "failed": failed_count,
+        "needs_review_count": review_count,
         "batch_download_url": batch_download_url,
         "results": results,
     }
-    if total == 1 and results and results[0].get("ok"):
+    if len(saved_ids) == 1 and results and results[0].get("ok"):
         payload["id"] = results[0]["id"]
         payload["title"] = results[0].get("title") or ""
         payload["filename"] = results[0].get("filename") or ""
         payload["download_url"] = results[0].get("download_url") or ""
+        payload["needs_review"] = bool(results[0].get("needs_review"))
+        payload["warnings"] = list(results[0].get("warnings") or [])
+        payload["model_used"] = results[0].get("model_used") or ""
     return payload
 
 
@@ -1239,12 +1275,24 @@ async def _tool_get_recent_documents(args: dict[str, Any], ctx: CeoRuntime) -> d
             fields = json.loads(r.get("fields_json") or "{}")
         except Exception:
             fields = {}
+        warnings: list[str] = []
+        if r.get("warnings_json"):
+            try:
+                parsed_w = json.loads(r["warnings_json"])
+                if isinstance(parsed_w, list):
+                    warnings = [str(w) for w in parsed_w if str(w).strip()]
+            except Exception:
+                warnings = []
+        needs_review = bool(r.get("needs_review")) or bool(warnings)
         items.append(
             {
                 "id": r["id"],
                 "filename": r["filename"],
                 "doc_mode": r["doc_mode"],
                 "doc_status": r.get("doc_status") or "Hợp lệ",
+                "needs_review": needs_review,
+                "warnings": warnings,
+                "model_used": r.get("model_used") or "",
                 "title": r.get("title") or r["filename"],
                 "summary": _short_text(r.get("summary") or "", 180),
                 "fields": fields,

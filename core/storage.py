@@ -88,6 +88,9 @@ class Storage:
                 fields_json TEXT,
                 items_json TEXT,
                 model_used TEXT,
+                warnings_json TEXT DEFAULT '[]',
+                needs_review INTEGER DEFAULT 0,
+                invoice_key TEXT DEFAULT '',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
@@ -108,6 +111,33 @@ class Storage:
             self.conn.execute(
                 "ALTER TABLE document_extractions ADD COLUMN batch_name TEXT DEFAULT ''"
             )
+        if "warnings_json" not in doc_cols:
+            try:
+                self.conn.execute(
+                    "ALTER TABLE document_extractions ADD COLUMN warnings_json TEXT DEFAULT '[]'"
+                )
+            except sqlite3.OperationalError:
+                pass
+        if "needs_review" not in doc_cols:
+            try:
+                self.conn.execute(
+                    "ALTER TABLE document_extractions ADD COLUMN needs_review INTEGER DEFAULT 0"
+                )
+            except sqlite3.OperationalError:
+                pass
+        if "invoice_key" not in doc_cols:
+            try:
+                self.conn.execute(
+                    "ALTER TABLE document_extractions ADD COLUMN invoice_key TEXT DEFAULT ''"
+                )
+            except sqlite3.OperationalError:
+                pass
+        try:
+            self.conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_documents_invoice_key ON document_extractions(invoice_key)"
+            )
+        except sqlite3.OperationalError:
+            pass
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS tiktok_videos (
@@ -359,13 +389,28 @@ class Storage:
         return {k: int(row[k]) for k in row.keys()}
 
     # ---- Document AI (document_extractions) ----
+    def find_duplicate_invoice(self, invoice_key: str) -> dict[str, Any] | None:
+        key = str(invoice_key or "").strip()
+        if not key:
+            return None
+        row = self.conn.execute(
+            "SELECT * FROM document_extractions WHERE invoice_key = ? ORDER BY id DESC LIMIT 1",
+            (key,),
+        ).fetchone()
+        return dict(row) if row else None
+
     def save_document(self, doc: dict[str, Any]) -> int:
+        invoice_key = str(doc.get("invoice_key") or "").strip()
+        if not invoice_key and doc.get("doc_mode") == "invoice":
+            from platforms.document_ai import build_invoice_key
+
+            invoice_key = build_invoice_key(doc.get("fields") or {})
         cur = self.conn.execute(
             """
             INSERT INTO document_extractions (
                 filename, file_type, doc_mode, doc_status, batch_id, batch_name,
-                title, summary, fields_json, items_json, model_used
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                title, summary, fields_json, items_json, model_used, warnings_json, needs_review, invoice_key
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 doc["filename"],
@@ -379,6 +424,9 @@ class Storage:
                 json.dumps(doc.get("fields") or {}, ensure_ascii=False),
                 json.dumps(doc.get("items") or [], ensure_ascii=False),
                 doc.get("model_used", ""),
+                json.dumps(doc.get("warnings") or [], ensure_ascii=False),
+                1 if doc.get("needs_review") else 0,
+                invoice_key,
             ),
         )
         self.conn.commit()
