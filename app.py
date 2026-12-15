@@ -396,6 +396,8 @@ async def api_run_audit(req: AuditRequest) -> dict[str, Any]:
         return {"audit": _serialize_audit(row), "stats": stats}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Kiểm thử thất bại: {exc}") from exc
     finally:

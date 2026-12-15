@@ -1673,7 +1673,7 @@
                   <circle cx="40" cy="40" r="${radius}" fill="none" stroke="${tone.stroke}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
                 </svg>
                 <div class="absolute inset-0 flex flex-col items-center justify-center">
-                  <span class="text-xl font-semibold text-zinc-50 tabular-nums">${a.health_score}</span>
+                  <span class="text-xl font-semibold text-zinc-50 tabular-nums">${Number(a.health_score) || 0}</span>
                   <span class="text-[10px] text-zinc-500">/100</span>
                 </div>
               </div>
@@ -1684,8 +1684,8 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-3 mt-2 text-xs text-zinc-400 tabular-nums">
                   <span class="inline-flex items-center gap-1"><i data-lucide="gauge" class="w-3.5 h-3.5 text-zinc-500"></i>${fmtMs(a.load_time_ms)} ms</span>
-                  <span class="inline-flex items-center gap-1"><i data-lucide="server" class="w-3.5 h-3.5 text-zinc-500"></i>HTTP ${a.http_status || 200}</span>
-                  <span class="inline-flex items-center gap-1"><i data-lucide="smartphone" class="w-3.5 h-3.5 ${a.mobile_overflow ? "text-rose-400" : "text-emerald-400"}"></i>${a.mobile_overflow ? `Tràn ngang +${a.mobile_overflow_px || 0}px` : "Mobile chuẩn"}</span>
+                  <span class="inline-flex items-center gap-1"><i data-lucide="server" class="w-3.5 h-3.5 text-zinc-500"></i>HTTP ${Number(a.http_status) || 200}</span>
+                  <span class="inline-flex items-center gap-1"><i data-lucide="smartphone" class="w-3.5 h-3.5 ${a.mobile_overflow ? "text-rose-400" : "text-emerald-400"}"></i>${a.mobile_overflow ? `Tràn ngang +${Number(a.mobile_overflow_px) || 0}px` : "Mobile chuẩn"}</span>
                   <span class="inline-flex items-center gap-1 text-zinc-500"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${esc(a.created_at || "")}</span>
                 </div>
               </div>
@@ -1782,9 +1782,9 @@
       const hasIssues = Boolean(a.critical_count || a.warning_count);
       const bothIssues = Boolean(a.critical_count && a.warning_count);
       return `
-        <article class="card p-3.5 flex flex-wrap items-center justify-between gap-3 hover:border-white/20 transition cursor-pointer ${selected}" data-audit-id="${a.id}">
+        <article class="card p-3.5 flex flex-wrap items-center justify-between gap-3 hover:border-white/20 transition cursor-pointer ${selected}" data-audit-id="${Number(a.id) || 0}">
           <div class="flex items-center gap-3 min-w-0 flex-1">
-            <div class="w-10 h-10 rounded-lg border border-white/10 bg-[#09090b] flex items-center justify-center font-semibold text-sm tabular-nums shrink-0 ${tone.text}">${a.health_score}</div>
+            <div class="w-10 h-10 rounded-lg border border-white/10 bg-[#09090b] flex items-center justify-center font-semibold text-sm tabular-nums shrink-0 ${tone.text}">${Number(a.health_score) || 0}</div>
             <div class="min-w-0">
               <div class="flex items-center gap-2 min-w-0">
                 <div class="text-sm font-medium text-zinc-100 truncate">${esc(a.url)}</div>
@@ -1795,9 +1795,9 @@
                 <span>•</span>
                 <span>${fmtMs(a.load_time_ms)} ms</span>
                 ${hasIssues ? `<span class="hidden sm:inline">•</span>` : ""}
-                ${a.critical_count ? `<span class="text-rose-400">${a.critical_count} nghiêm trọng</span>` : ""}
+                ${a.critical_count ? `<span class="text-rose-400">${Number(a.critical_count) || 0} nghiêm trọng</span>` : ""}
                 ${bothIssues ? `<span>•</span>` : ""}
-                ${a.warning_count ? `<span class="text-amber-300">${a.warning_count} cảnh báo</span>` : ""}
+                ${a.warning_count ? `<span class="text-amber-300">${Number(a.warning_count) || 0} cảnh báo</span>` : ""}
               </div>
             </div>
           </div>
