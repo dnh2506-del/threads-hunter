@@ -19,6 +19,9 @@ from core.video_maker import (
     MIN_MONTAGE_CLIPS,
     ORIGINAL_AUDIO_MODES,
     VALID_TRANSITIONS,
+    _cleanup_dir,
+    _register_active_work_dir,
+    _unregister_active_work_dir,
     fallback_storyboard,
     generate_storyboard_with_ai,
     normalize_theme,
@@ -68,7 +71,8 @@ async def create_video(
             storyboard, model_used = await asyncio.to_thread(
                 generate_storyboard_with_ai, content, theme, valid_images
             )
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            print(f"[Video Studio] AI storyboard lỗi, chuyển thủ công: {exc}", flush=True)
             storyboard = None
             model_used = "Thủ công (AI lỗi)"
     if storyboard is None:
@@ -124,53 +128,81 @@ async def auto_edit_clip(
     voiceover_text: str = "",
     voice_gender: str = "female",
 ) -> dict[str, Any]:
-    if len(clip_entries) < MIN_MONTAGE_CLIPS or len(clip_entries) > MAX_MONTAGE_CLIPS:
-        raise ValueError(f"Vui lòng chọn từ {MIN_MONTAGE_CLIPS} đến {MAX_MONTAGE_CLIPS} clip nguồn để ghép video.")
-
-    ar = (aspect_ratio or "16:9").strip()
-    if ar not in ASPECT_PRESETS:
-        raise ValueError('Tỷ lệ khung hình không hợp lệ (chỉ hỗ trợ "16:9" hoặc "9:16").')
+    work_dir = Path(work_dir).resolve()
+    _register_active_work_dir(work_dir)
+    handed_off = False
+    warnings: list[str] = []
 
     try:
-        dur_val = float(clip_duration)
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Thời lượng mỗi clip không hợp lệ.") from exc
-    if dur_val < 2.0 or dur_val > 10.0:
-        raise ValueError("Thời lượng mỗi clip phải nằm trong khoảng từ 2.0 đến 10.0 giây.")
+        if len(clip_entries) < MIN_MONTAGE_CLIPS or len(clip_entries) > MAX_MONTAGE_CLIPS:
+            raise ValueError(f"Vui lòng chọn từ {MIN_MONTAGE_CLIPS} đến {MAX_MONTAGE_CLIPS} clip nguồn để ghép video.")
 
-    tr = (transition or "fade").strip().lower()
-    if tr not in VALID_TRANSITIONS:
-        raise ValueError('Hiệu ứng chuyển cảnh không hợp lệ (chọn "fade", "dissolve", "slideleft", "wipeleft" hoặc "random").')
+        ar = (aspect_ratio or "16:9").strip()
+        if ar not in ASPECT_PRESETS:
+            raise ValueError('Tỷ lệ khung hình không hợp lệ (chỉ hỗ trợ "16:9" hoặc "9:16").')
 
-    orig_mode = (original_audio_mode or "keep_first").strip().lower()
-    if orig_mode not in ORIGINAL_AUDIO_MODES:
-        raise ValueError('Chế độ tiếng gốc không hợp lệ (chọn "mute", "keep_first" hoặc "soft_all").')
+        try:
+            dur_val = float(clip_duration)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Thời lượng mỗi clip không hợp lệ.") from exc
+        if dur_val < 2.0 or dur_val > 10.0:
+            raise ValueError("Thời lượng mỗi clip phải nằm trong khoảng từ 2.0 đến 10.0 giây.")
 
-    vo_clean = (voiceover_text or "").strip()[:2000]
-    gender_key = "male" if (voice_gender or "").strip().lower() == "male" else "female"
-    voiceover_mp3: Path | None = None
-    if vo_clean:
-        _, persona = resolve_persona(gender_key)
-        voiceover_mp3 = work_dir / "voiceover_ai.mp3"
-        print(f"[Auto-Edit] Đang tạo giọng lồng tiếng AI ({persona['voice']})...", flush=True)
-        await synthesize_scene(vo_clean, persona, voiceover_mp3)
+        tr = (transition or "fade").strip().lower()
+        if tr not in VALID_TRANSITIONS:
+            raise ValueError('Hiệu ứng chuyển cảnh không hợp lệ (chọn "fade", "dissolve", "slideleft", "wipeleft" hoặc "random").')
 
-    return await asyncio.to_thread(
-        process_auto_edit_montage_sync,
-        clip_entries,
-        work_dir,
-        bgm_path,
-        voiceover_mp3,
-        ar,
-        dur_val,
-        tr,
-        orig_mode,
-        (opening_title or "").strip()[:140],
-        (middle_caption or "").strip()[:180],
-        (closing_title or "").strip()[:140],
-        vo_clean,
-        gender_key,
-    )
+        orig_mode = (original_audio_mode or "keep_first").strip().lower()
+        if orig_mode not in ORIGINAL_AUDIO_MODES:
+            raise ValueError('Chế độ tiếng gốc không hợp lệ (chọn "mute", "keep_first" hoặc "soft_all").')
+
+        vo_clean = (voiceover_text or "").strip()[:2000]
+        gender_key = "male" if (voice_gender or "").strip().lower() == "male" else "female"
+        voiceover_mp3: Path | None = None
+        tts_engine: str | None = None
+        if vo_clean:
+            _, persona = resolve_persona(gender_key)
+            candidate_mp3 = work_dir / "voiceover_ai.mp3"
+            print(f"[Auto-Edit] Đang tạo giọng lồng tiếng AI ({persona['voice']})...", flush=True)
+            try:
+                tts_engine = await synthesize_scene(vo_clean, persona, candidate_mp3)
+                voiceover_mp3 = candidate_mp3
+            except Exception as exc:  # noqa: BLE001
+                print(f"[Auto-Edit] Lỗi tạo giọng lồng tiếng AI ({type(exc).__name__}): {exc}", flush=True)
+                try:
+                    candidate_mp3.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                voiceover_mp3 = None
+                tts_engine = None
+                warnings.append("Không tạo được giọng lồng tiếng AI nên video được ghép không kèm lời đọc.")
+
+        handed_off = True
+        return await asyncio.to_thread(
+            process_auto_edit_montage_sync,
+            clip_entries,
+            work_dir,
+            bgm_path,
+            voiceover_mp3,
+            ar,
+            dur_val,
+            tr,
+            orig_mode,
+            (opening_title or "").strip()[:140],
+            (middle_caption or "").strip()[:180],
+            (closing_title or "").strip()[:140],
+            vo_clean,
+            gender_key,
+            tts_engine,
+            warnings,
+        )
+    except Exception:
+        if not handed_off:
+            try:
+                _cleanup_dir(work_dir)
+            finally:
+                _unregister_active_work_dir(work_dir)
+        raise
 
 
 __all__ = [

@@ -15,6 +15,7 @@ import re
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import unicodedata
 import uuid
@@ -23,7 +24,7 @@ from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 from dotenv import load_dotenv
@@ -59,8 +60,33 @@ MIN_SCENES, MAX_SCENES = 3, 12
 REVISE_MIN_SCENES, REVISE_MAX_SCENES = 3, 12
 MAX_PRODUCT_IMAGES = 3
 MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_PRODUCT_IMAGE_PIXELS = 90_000_000
 MAX_PRODUCT_IMAGE_DIM = 900
 ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+_URL_MAX_BYTES = 600_000
+_URL_MAX_REDIRECTS = 3
+_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+_CGNAT_NET = ipaddress.ip_network("100.64.0.0/10")
+_NON_BMP_RE = re.compile(r"[\U00010000-\U0010FFFF]")
+_TRAILING_COMMA_RE = re.compile(r",\s*([}\]])")
+
+_SEMAPHORE_TIMEOUT_SEC = 15
+_BUSY_ERROR_MSG = "Hệ thống đang bận dựng video khác, vui lòng thử lại sau giây lát."
+_PLAYWRIGHT_SEMAPHORE = threading.Semaphore(1)
+_FFMPEG_SEMAPHORE = threading.Semaphore(2)
+
+_ACTIVE_LOCK = threading.Lock()
+_ACTIVE_WORK_DIRS: set[Path] = set()
+_ACTIVE_UPLOADS: set[str] = set()
+
+_AI_COOLDOWN_LOCK = threading.Lock()
+_AI_MODEL_COOLDOWNS: dict[str, float] = {}
+_AI_CHAIN_BUDGET_SEC = 60.0
+_AI_429_MINUTE_COOLDOWN_SEC = 45.0
+_AI_429_DAY_COOLDOWN_SEC = 600.0
+_MAX_REVISE_BOARD_JSON_CHARS = 20_000
+_MONTAGE_DEADLINE_SEC = 900.0
 
 # ---------------------------------------------------------------- Persona giọng đọc
 PERSONAS: dict[str, dict[str, str]] = {
@@ -148,17 +174,20 @@ def _run(
     timeout: int = 300,
     cwd: Path | str | None = None,
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        cmd,
-        cwd=str(cwd) if cwd is not None else None,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="ignore",
-        timeout=timeout,
-        creationflags=_CREATE_NO_WINDOW,
-    )
+    try:
+        return subprocess.run(
+            cmd,
+            cwd=str(cwd) if cwd is not None else None,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+            timeout=timeout,
+            creationflags=_CREATE_NO_WINDOW,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"FFmpeg xử lý quá thời gian cho phép ({timeout}s).") from exc
 
 
 def probe_audio_duration(audio_path: Path) -> float:
@@ -463,58 +492,96 @@ def record_timeline(html_path: Path, temp_dir: Path, total_ms: int) -> tuple[Pat
     """Quay timeline.html bằng Playwright (sync). Gọi trong asyncio.to_thread. Trả về (webm, trim_offset)."""
     from playwright.sync_api import sync_playwright
 
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
-        video_path: Path | None = None
-        try:
-            t0 = time.monotonic()
-            context = browser.new_context(
-                viewport={"width": 720, "height": 1280},
-                device_scale_factor=1,
-                record_video_dir=str(temp_dir),
-                record_video_size={"width": 720, "height": 1280},
-            )
-            timeout_ms = max(120000, int(total_ms) + 30000)
-            context.set_default_timeout(timeout_ms)
-            page = context.new_page()
-            page.set_default_timeout(timeout_ms)
-            page.goto(html_path.resolve().as_uri(), wait_until="load")
-            page.wait_for_function("window.__ready === true", timeout=15000)
-            page.evaluate("document.fonts.ready.then(() => true)")
-            t_start = time.monotonic()
-            page.evaluate("window.__startTimeline()")
-            trim_offset = max(0.0, t_start - t0)
-            page.wait_for_timeout(total_ms + 300)
-            if page.video:
-                video_path = Path(page.video.path())
-            context.close()
-        finally:
+    if not _PLAYWRIGHT_SEMAPHORE.acquire(timeout=_SEMAPHORE_TIMEOUT_SEC):
+        raise RuntimeError(_BUSY_ERROR_MSG)
+
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            video_path: Path | None = None
             try:
-                browser.close()
-            except Exception:  # noqa: BLE001
-                pass
-    if video_path is None or not video_path.exists():
-        found = sorted(temp_dir.glob("*.webm"), key=lambda p: p.stat().st_mtime)
-        if not found:
-            raise RuntimeError("Playwright không tạo được file video.")
-        video_path = found[-1]
-    return video_path, trim_offset
+                context = browser.new_context(
+                    viewport={"width": 720, "height": 1280},
+                    device_scale_factor=1,
+                    record_video_dir=str(temp_dir),
+                    record_video_size={"width": 720, "height": 1280},
+                )
+                timeout_ms = max(120000, int(total_ms) + 30000)
+                context.set_default_timeout(timeout_ms)
+                page = context.new_page()
+                t0 = time.monotonic()
+                page.set_default_timeout(timeout_ms)
+                page.goto(html_path.resolve().as_uri(), wait_until="load")
+                page.wait_for_function("window.__ready === true", timeout=15000)
+                page.evaluate("document.fonts.ready.then(() => true)")
+                t_start = time.monotonic()
+                page.evaluate("window.__startTimeline()")
+                trim_offset = max(0.0, t_start - t0)
+                page.wait_for_timeout(total_ms + 300)
+                if page.video:
+                    video_path = Path(page.video.path())
+                context.close()
+            finally:
+                try:
+                    browser.close()
+                except Exception:  # noqa: BLE001
+                    pass
+        if video_path is None or not video_path.exists():
+            found = sorted(temp_dir.glob("*.webm"), key=lambda p: p.stat().st_mtime)
+            if not found:
+                raise RuntimeError("Playwright không tạo được file video.")
+            video_path = found[-1]
+        return video_path, trim_offset
+    finally:
+        _PLAYWRIGHT_SEMAPHORE.release()
 
 
 def mux_video(webm: Path, master_audio: Path, trim_offset: float, output_path: Path) -> None:
-    cmd = [
-        get_ffmpeg_exe(), "-y", "-hide_banner", "-loglevel", "error",
-        "-ss", f"{trim_offset:.3f}", "-i", str(webm),
-        "-i", str(master_audio),
-        "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-pix_fmt", "yuv420p", "-r", "30",
-        "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart",
-        str(output_path),
-    ]
-    proc = _run(cmd, timeout=900)
-    if proc.returncode != 0 or not output_path.exists():
-        tail = (proc.stderr or "").strip().splitlines()[-3:]
-        raise RuntimeError("ffmpeg ghép video thất bại: " + " | ".join(tail)[:300])
+    if not _FFMPEG_SEMAPHORE.acquire(timeout=_SEMAPHORE_TIMEOUT_SEC):
+        raise RuntimeError(_BUSY_ERROR_MSG)
+    try:
+        cmd = [
+            get_ffmpeg_exe(), "-y", "-hide_banner", "-loglevel", "error",
+            "-ss", f"{trim_offset:.3f}", "-i", str(webm),
+            "-i", str(master_audio),
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-pix_fmt", "yuv420p", "-r", "30",
+            "-c:a", "aac", "-b:a", "128k", "-shortest", "-movflags", "+faststart",
+            str(output_path),
+        ]
+        proc = _run(cmd, timeout=900)
+        if proc.returncode != 0 or not output_path.exists():
+            tail = (proc.stderr or "").strip().splitlines()[-3:]
+            raise RuntimeError("ffmpeg ghép video thất bại: " + " | ".join(tail)[:300])
+    finally:
+        _FFMPEG_SEMAPHORE.release()
+
+
+def _register_active_work_dir(work_dir: Path) -> Path:
+    resolved = Path(work_dir).resolve()
+    with _ACTIVE_LOCK:
+        _ACTIVE_WORK_DIRS.add(resolved)
+    return resolved
+
+
+def _unregister_active_work_dir(work_dir: Path) -> None:
+    resolved = Path(work_dir).resolve()
+    with _ACTIVE_LOCK:
+        _ACTIVE_WORK_DIRS.discard(resolved)
+
+
+def _register_active_uploads(names: list[str] | None) -> list[str]:
+    clean = [os.path.basename(str(n).strip()) for n in (names or []) if str(n or "").strip()]
+    if clean:
+        with _ACTIVE_LOCK:
+            _ACTIVE_UPLOADS.update(clean)
+    return clean
+
+
+def _unregister_active_uploads(names: list[str]) -> None:
+    if names:
+        with _ACTIVE_LOCK:
+            _ACTIVE_UPLOADS.difference_update(names)
 
 
 def _cleanup_dir(work_dir: Path) -> None:
@@ -522,19 +589,39 @@ def _cleanup_dir(work_dir: Path) -> None:
         for f in list(work_dir.iterdir()):
             try:
                 if f.is_dir():
-                    shutil.rmtree(f, ignore_errors=True)
+                    shutil.rmtree(f)
                 else:
                     f.unlink()
-            except PermissionError:
-                pass
-            except OSError:
-                pass
+            except (PermissionError, OSError) as exc:
+                print(f"[Video Studio] Cảnh báo: không xóa được '{f}': {exc}", flush=True)
     try:
-        shutil.rmtree(work_dir, ignore_errors=True)
-    except PermissionError:
-        pass
-    except OSError:
-        pass
+        if work_dir.exists():
+            shutil.rmtree(work_dir)
+    except (PermissionError, OSError) as exc:
+        print(f"[Video Studio] Cảnh báo: không xóa được '{work_dir}': {exc}", flush=True)
+
+
+def _cleanup_orphan_temp_dirs(max_age_sec: float = 7200.0) -> int:
+    """Dọn các thư mục tạm `tmp_*` mồ côi quá 2 giờ trong VIDEOS_DIR (bỏ qua thư mục đang chạy)."""
+    if not VIDEOS_DIR.exists():
+        return 0
+    with _ACTIVE_LOCK:
+        active_dirs = {Path(p).resolve() for p in _ACTIVE_WORK_DIRS}
+    now = time.time()
+    cleaned = 0
+    for item in list(VIDEOS_DIR.iterdir()):
+        if not item.is_dir() or not item.name.startswith("tmp_"):
+            continue
+        try:
+            if item.resolve() in active_dirs:
+                continue
+            age = now - item.stat().st_mtime
+        except OSError:
+            continue
+        if age > max_age_sec:
+            _cleanup_dir(item)
+            cleaned += 1
+    return cleaned
 
 
 async def render_storyboard(storyboard: dict[str, Any], persona_key: str) -> dict[str, Any]:
@@ -542,12 +629,15 @@ async def render_storyboard(storyboard: dict[str, Any], persona_key: str) -> dic
     scenes = storyboard["scenes"]
     _, persona = resolve_persona(persona_key)
     VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
+    _cleanup_orphan_temp_dirs()
     short_id = uuid.uuid4().hex[:8]
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"vid_{stamp}_{short_id}.mp4"
     output_path = VIDEOS_DIR / filename
-    work_dir = VIDEOS_DIR / f"tmp_{short_id}"
+    work_dir = (VIDEOS_DIR / f"tmp_{short_id}").resolve()
     work_dir.mkdir(parents=True, exist_ok=True)
+    _register_active_work_dir(work_dir)
+    active_uploads = _register_active_uploads(storyboard.get("product_images"))
 
     try:
         mp3s = [work_dir / f"scene_{i}.mp3" for i in range(len(scenes))]
@@ -567,7 +657,16 @@ async def render_storyboard(storyboard: dict[str, Any], persona_key: str) -> dic
                 text = scenes[i].get("voice") or scenes[i].get("headline") or ""
                 return await synthesize_scene(text, persona, mp3s[i])
 
-        await asyncio.gather(*(one(i) for i in range(len(scenes))))
+        tasks = [asyncio.create_task(one(i)) for i in range(len(scenes))]
+        try:
+            await asyncio.gather(*tasks)
+        except BaseException:
+            for t in tasks:
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+
         master, durations = await asyncio.to_thread(build_master_audio, mp3s, work_dir)
 
         html_path = work_dir / "timeline.html"
@@ -583,7 +682,11 @@ async def render_storyboard(storyboard: dict[str, Any], persona_key: str) -> dic
             pass
         raise
     finally:
-        _cleanup_dir(work_dir)
+        try:
+            _cleanup_dir(work_dir)
+        finally:
+            _unregister_active_work_dir(work_dir)
+            _unregister_active_uploads(active_uploads)
 
     return {"filename": filename, "duration": round(total_ms / 1000, 1)}
 
@@ -598,15 +701,48 @@ def extract_url(text: str) -> str | None:
 
 
 def _is_public_host(host: str) -> bool:
+    if not host:
+        return False
     try:
         infos = socket.getaddrinfo(host, None)
     except OSError:
         return False
+    if not infos:
+        return False
     for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        raw_ip = str(info[4][0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(raw_ip)
+        except ValueError:
+            return False
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if (
+            not ip.is_global
+            or ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+            or ip.is_unspecified
+        ):
+            return False
+        if isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NET:
             return False
     return True
+
+
+def _validate_fetch_url(url: str) -> str:
+    raw = (url or "").strip()
+    if not raw or "\\" in raw or any(ord(c) < 0x20 or ord(c) == 0x7F for c in raw):
+        raise ValueError("URL không hợp lệ hoặc trỏ tới địa chỉ nội bộ.")
+    parsed = urlparse(raw)
+    if parsed.scheme.lower() not in ("http", "https") or "@" in parsed.netloc:
+        raise ValueError("URL không hợp lệ hoặc trỏ tới địa chỉ nội bộ.")
+    host = parsed.hostname or ""
+    if not host or not _is_public_host(host):
+        raise ValueError("URL không hợp lệ hoặc trỏ tới địa chỉ nội bộ.")
+    return raw
 
 
 class _PageParser(HTMLParser):
@@ -647,17 +783,55 @@ class _PageParser(HTMLParser):
 
 
 def fetch_url_context(url: str) -> str:
-    """Tải nhanh HTML (timeout 6s, bỏ script/style) -> title, headings, meta description (<= 1500 ký tự)."""
-    host = urlparse(url).hostname or ""
-    if not host or not _is_public_host(host):
-        raise ValueError("URL không hợp lệ hoặc trỏ tới địa chỉ nội bộ.")
-    resp = requests.get(
-        url,
-        timeout=6,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; MotionStudioBot/1.0)", "Accept": "text/html,*/*;q=0.5"},
-    )
-    resp.raise_for_status()
-    raw = resp.content[:600_000].decode(resp.encoding or resp.apparent_encoding or "utf-8", errors="ignore")
+    """Tải nhanh HTML (stream <= 600KB, tối đa 3 redirect an toàn) -> title, headings, meta description."""
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; MotionStudioBot/1.0)", "Accept": "text/html,*/*;q=0.5"}
+    current_url = url
+    raw_bytes = b""
+    encoding = "utf-8"
+
+    for hop in range(_URL_MAX_REDIRECTS + 1):
+        current_url = _validate_fetch_url(current_url)
+        resp = requests.get(
+            current_url,
+            stream=True,
+            allow_redirects=False,
+            timeout=(5, 8),
+            headers=headers,
+        )
+        try:
+            if resp.status_code in _REDIRECT_STATUSES:
+                if hop >= _URL_MAX_REDIRECTS:
+                    raise ValueError("Quá nhiều lần chuyển hướng URL.")
+                loc = ""
+                for k, v in (resp.headers or {}).items():
+                    if str(k).lower() == "location":
+                        loc = str(v or "").strip()
+                        break
+                if not loc:
+                    raise ValueError("URL chuyển hướng không hợp lệ.")
+                current_url = urljoin(current_url, loc)
+                continue
+
+            resp.raise_for_status()
+            encoding = resp.encoding or "utf-8"
+            buf = bytearray()
+            for chunk in resp.iter_content(chunk_size=8192):
+                if not chunk:
+                    continue
+                remaining = _URL_MAX_BYTES - len(buf)
+                if remaining <= 0:
+                    break
+                buf.extend(chunk[:remaining])
+                if len(buf) >= _URL_MAX_BYTES:
+                    break
+            raw_bytes = bytes(buf)
+            break
+        finally:
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+
+    raw = raw_bytes.decode(encoding, errors="ignore")
     parser = _PageParser()
     parser.feed(raw)
     parts = []
@@ -714,8 +888,14 @@ def save_product_image(file_bytes: bytes, original_filename: str) -> str:
             fmt = (raw_im.format or "").upper()
             if fmt not in ("PNG", "JPEG", "WEBP"):
                 raise ValueError("Nội dung tệp không phải ảnh PNG/JPG/WEBP hợp lệ.")
+            if raw_im.width * raw_im.height > MAX_PRODUCT_IMAGE_PIXELS:
+                raise ValueError("Ảnh có độ phân giải quá lớn (vượt quá 90 triệu pixel).")
             im = ImageOps.exif_transpose(raw_im)
+            if im.width * im.height > MAX_PRODUCT_IMAGE_PIXELS:
+                raise ValueError("Ảnh có độ phân giải quá lớn (vượt quá 90 triệu pixel).")
             im.load()
+    except Image.DecompressionBombError as exc:
+        raise ValueError("Ảnh có độ phân giải quá lớn (vượt quá 90 triệu pixel).") from exc
     except ValueError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -789,13 +969,15 @@ def normalize_storyboard(
     default_show_subtitle: bool = True,
     default_custom_colors: dict[str, str] | None = None,
     ensure_product_scene: bool = False,
+    reject_cjk: bool = False,
 ) -> dict[str, Any]:
     raw_scenes = data.get("scenes")
     if not isinstance(raw_scenes, list):
         raise ValueError("Storyboard thiếu danh sách cảnh.")
-    blob = json.dumps(data, ensure_ascii=False)
-    if _CJK_RE.search(blob):
-        raise ValueError("Storyboard lẫn chữ Hán.")
+    if reject_cjk:
+        blob = json.dumps(data, ensure_ascii=False)
+        if _CJK_RE.search(blob):
+            raise ValueError("Storyboard lẫn chữ Hán.")
 
     valid_images = sanitize_product_images(
         product_images if product_images is not None else data.get("product_images")
@@ -963,6 +1145,7 @@ def fallback_storyboard(
         {"title": scenes[0]["headline"], "scenes": scenes},
         theme,
         product_images=valid_images,
+        reject_cjk=False,
     )
 
 
@@ -1045,24 +1228,60 @@ Góp ý của người dùng:
 {schema}"""
 
 
+def _loads_tolerant_json(raw_text: str) -> Any:
+    try:
+        return json.loads(raw_text, strict=False)
+    except json.JSONDecodeError:
+        no_trailing = _TRAILING_COMMA_RE.sub(r"\1", raw_text)
+        return json.loads(no_trailing, strict=False)
+
+
 def _parse_json_obj(raw: str) -> dict[str, Any]:
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", (raw or "").strip(), flags=re.IGNORECASE)
     try:
-        data = json.loads(cleaned)
+        data = _loads_tolerant_json(cleaned)
     except json.JSONDecodeError:
         m = re.search(r"\{[\s\S]*\}", cleaned)
         if not m:
             raise ValueError("Phản hồi AI không có JSON.")
-        data = json.loads(m.group(0))
+        data = _loads_tolerant_json(m.group(0))
     if not isinstance(data, dict):
         raise ValueError("JSON không hợp lệ.")
     return data
 
 
-def _post_json(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
-    resp = requests.post(url, json=payload, headers=headers, timeout=(5, 30))
+def _post_json(
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    timeout: tuple[float, float] = (5, 30),
+) -> dict[str, Any]:
+    resp = requests.post(url, json=payload, headers=headers, timeout=timeout)
     resp.raise_for_status()
     return resp.json()
+
+
+def _is_model_on_cooldown(model_key: str) -> bool:
+    now = time.monotonic()
+    with _AI_COOLDOWN_LOCK:
+        until = _AI_MODEL_COOLDOWNS.get(model_key, 0.0)
+        if until <= now:
+            _AI_MODEL_COOLDOWNS.pop(model_key, None)
+            return False
+        return True
+
+
+def _record_model_429(model_key: str, exc: Exception) -> None:
+    if not isinstance(exc, requests.HTTPError) or exc.response is None:
+        return
+    if exc.response.status_code != 429:
+        return
+    body = str(getattr(exc.response, "text", "") or "")
+    low = body.lower()
+    is_day = "PerDay" in body or "limit: 0" in body or "per day" in low or "per_day" in low
+    cooldown = _AI_429_DAY_COOLDOWN_SEC if is_day else _AI_429_MINUTE_COOLDOWN_SEC
+    with _AI_COOLDOWN_LOCK:
+        _AI_MODEL_COOLDOWNS[model_key] = time.monotonic() + cooldown
 
 
 def _call_ai_chain(
@@ -1076,6 +1295,7 @@ def _call_ai_chain(
     default_show_subtitle: bool = True,
     default_custom_colors: dict[str, str] | None = None,
     ensure_product_scene: bool = False,
+    reject_cjk: bool = False,
 ) -> tuple[dict[str, Any], str]:
     """Gemini Flash hiện hành (theo document_ai/web_auditor) -> Groq llama-3.3-70b-versatile -> openrouter/free."""
     load_dotenv(override=True)
@@ -1083,9 +1303,16 @@ def _call_ai_chain(
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     errors: list[str] = []
+    deadline = time.monotonic() + _AI_CHAIN_BUDGET_SEC
 
     def bad(key: str) -> bool:
         return not key or "your_" in key.lower()
+
+    def budget_timeout() -> tuple[float, float] | None:
+        rem = deadline - time.monotonic()
+        if rem <= 1.0:
+            return None
+        return (min(5.0, rem), min(30.0, rem))
 
     def finish(text: str, model: str) -> tuple[dict[str, Any], str]:
         return (
@@ -1100,46 +1327,72 @@ def _call_ai_chain(
                 default_show_subtitle=default_show_subtitle,
                 default_custom_colors=default_custom_colors,
                 ensure_product_scene=ensure_product_scene,
+                reject_cjk=reject_cjk,
             ),
             model,
         )
 
     if not bad(gemini_key):
         for model in ("gemini-4-hydrogen", "gemini-3.6-flash"):
+            to = budget_timeout()
+            if to is None:
+                errors.append("hết ngân sách 60s")
+                break
+            if _is_model_on_cooldown(model):
+                errors.append(f"{model}: cooldown 429")
+                continue
             try:
                 body = _post_json(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                     {"Content-Type": "application/json", "x-goog-api-key": gemini_key},
                     {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.7, "responseMimeType": "application/json"}},
+                    timeout=to,
                 )
                 parts = (body["candidates"][0].get("content") or {}).get("parts") or []
                 return finish("".join(p.get("text", "") for p in parts if isinstance(p, dict)), model)
             except Exception as exc:  # noqa: BLE001
+                _record_model_429(model, exc)
                 errors.append(f"{model}: {type(exc).__name__}")
     else:
         errors.append("thiếu GEMINI_API_KEY")
 
     if not bad(groq_key):
-        try:
-            body = _post_json(
-                "https://api.groq.com/openai/v1/chat/completions",
-                {"Content-Type": "application/json", "Authorization": f"Bearer {groq_key}"},
-                {"model": "llama-3.3-70b-versatile", "temperature": 0.7, "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]},
-            )
-            return finish(str(body["choices"][0]["message"]["content"] or ""), "llama-3.3-70b-versatile")
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"groq: {type(exc).__name__}")
+        to = budget_timeout()
+        if to is None:
+            errors.append("hết ngân sách 60s")
+        elif _is_model_on_cooldown("groq:llama-3.3-70b-versatile"):
+            errors.append("groq: cooldown 429")
+        else:
+            try:
+                body = _post_json(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    {"Content-Type": "application/json", "Authorization": f"Bearer {groq_key}"},
+                    {"model": "llama-3.3-70b-versatile", "temperature": 0.7, "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": prompt}]},
+                    timeout=to,
+                )
+                return finish(str(body["choices"][0]["message"]["content"] or ""), "llama-3.3-70b-versatile")
+            except Exception as exc:  # noqa: BLE001
+                _record_model_429("groq:llama-3.3-70b-versatile", exc)
+                errors.append(f"groq: {type(exc).__name__}")
 
     if not bad(or_key):
-        try:
-            body = _post_json(
-                "https://openrouter.ai/api/v1/chat/completions",
-                {"Content-Type": "application/json", "Authorization": f"Bearer {or_key}"},
-                {"model": "openrouter/free", "temperature": 0.7, "messages": [{"role": "user", "content": prompt}]},
-            )
-            return finish(str(body["choices"][0]["message"]["content"] or ""), "openrouter/free")
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"openrouter: {type(exc).__name__}")
+        to = budget_timeout()
+        if to is None:
+            errors.append("hết ngân sách 60s")
+        elif _is_model_on_cooldown("openrouter:free"):
+            errors.append("openrouter: cooldown 429")
+        else:
+            try:
+                body = _post_json(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    {"Content-Type": "application/json", "Authorization": f"Bearer {or_key}"},
+                    {"model": "openrouter/free", "temperature": 0.7, "messages": [{"role": "user", "content": prompt}]},
+                    timeout=to,
+                )
+                return finish(str(body["choices"][0]["message"]["content"] or ""), "openrouter/free")
+            except Exception as exc:  # noqa: BLE001
+                _record_model_429("openrouter:free", exc)
+                errors.append(f"openrouter: {type(exc).__name__}")
 
     raise RuntimeError("AI đạo diễn thất bại (" + "; ".join(errors) + ").")
 
@@ -1200,6 +1453,7 @@ def generate_storyboard_with_ai(
         schema=_SCHEMA_HELP,
     )
     # Không khóa theme_override để AI có thể ghi đè preset dropdown khi người dùng mô tả phong cách riêng.
+    reject_cjk = not bool(_CJK_RE.search(content or ""))
     board, model = _call_ai_chain(
         prompt,
         theme_override=None,
@@ -1208,9 +1462,53 @@ def generate_storyboard_with_ai(
         fallback_theme=theme or DEFAULT_THEME,
         product_images=valid_images,
         ensure_product_scene=True,
+        reject_cjk=reject_cjk,
     )
     board.pop("_revision_note", None)
     return board, model
+
+
+def _serialize_revise_board(board_for_llm: dict[str, Any], limit: int = _MAX_REVISE_BOARD_JSON_CHARS) -> str:
+    raw = json.dumps(board_for_llm, ensure_ascii=False)
+    if len(raw) <= limit:
+        return raw
+
+    raw_scenes = [sc for sc in (board_for_llm.get("scenes") or []) if isinstance(sc, dict)][:REVISE_MAX_SCENES]
+
+    def build_compact(voice_lim: int, head_lim: int, sub_lim: int, item_lim: int) -> str:
+        compact: dict[str, Any] = {}
+        for k in ("title", "theme", "show_counter", "show_subtitle", "custom_colors", "outro_style"):
+            if k in board_for_llm:
+                val = board_for_llm[k]
+                if k == "title" and isinstance(val, str):
+                    val = val[:head_lim]
+                compact[k] = val
+        c_scenes: list[dict[str, Any]] = []
+        for idx, sc in enumerate(raw_scenes):
+            c_sc: dict[str, Any] = {
+                "id": sc.get("id", idx + 1),
+                "layout": sc.get("layout", ""),
+                "voice": str(sc.get("voice") or "")[:voice_lim],
+                "headline": str(sc.get("headline") or "")[:head_lim],
+                "subtext": str(sc.get("subtext") or "")[:sub_lim],
+                "badge": str(sc.get("badge") or "")[:24],
+                "items": [str(it or "")[:item_lim] for it in (sc.get("items") or [])[:3]],
+                "metric_value": str(sc.get("metric_value") or "")[:16],
+                "metric_label": str(sc.get("metric_label") or "")[:40],
+            }
+            if "image_index" in sc:
+                c_sc["image_index"] = sc["image_index"]
+            if "outro_style" in sc:
+                c_sc["outro_style"] = sc["outro_style"]
+            c_scenes.append(c_sc)
+        compact["scenes"] = c_scenes
+        return json.dumps(compact, ensure_ascii=False)
+
+    for v_lim, h_lim, s_lim, i_lim in ((280, 90, 120, 80), (160, 60, 70, 50), (80, 40, 40, 30), (40, 24, 0, 20)):
+        candidate = build_compact(v_lim, h_lim, s_lim, i_lim)
+        if len(candidate) <= limit:
+            return candidate
+    return build_compact(24, 16, 0, 12)
 
 
 def revise_storyboard_with_ai(
@@ -1242,12 +1540,14 @@ def revise_storyboard_with_ai(
 
     # Không đưa đường dẫn/dữ liệu ảnh hoặc lịch sử sửa vào JSON prompt LLM.
     board_for_llm = {k: v for k, v in old.items() if k not in ("product_images", "revision_history")}
+    board_json = _serialize_revise_board(board_for_llm)
+    reject_cjk = not bool(_CJK_RE.search(instruction or "")) and not bool(_CJK_RE.search(board_json))
     prompt = _REVISE_PROMPT.format(
         lo=REVISE_MIN_SCENES,
         hi=REVISE_MAX_SCENES,
         theme_hint=theme_hint,
         product_hint=_product_hint(len(old_images)),
-        storyboard=json.dumps(board_for_llm, ensure_ascii=False),
+        storyboard=board_json,
         instruction=instruction[:1200],
         schema=_SCHEMA_HELP,
     )
@@ -1262,6 +1562,7 @@ def revise_storyboard_with_ai(
         default_show_counter=old_show_counter,
         default_show_subtitle=old_show_subtitle,
         default_custom_colors=old_custom_colors,
+        reject_cjk=reject_cjk,
     )
     rev_note = board.pop("_revision_note", "") or "Đã cập nhật kịch bản theo góp ý."
     entry = {
@@ -1278,30 +1579,41 @@ def scene_summary(storyboard: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------- Dọn dẹp / an toàn đường dẫn
-def _clear_dir_contents(directory: Path) -> int:
+def _clear_dir_contents(
+    directory: Path,
+    skip_dirs: set[Path] | None = None,
+    skip_files: set[str] | None = None,
+) -> int:
     removed = 0
     if not directory.exists():
         return 0
-    for item in directory.iterdir():
+    resolved_skip_dirs = {Path(p).resolve() for p in (skip_dirs or set())}
+    skip_file_names = set(skip_files or set())
+    for item in list(directory.iterdir()):
         if item.name == ".gitkeep":
             continue
         try:
             if item.is_dir():
-                shutil.rmtree(item, ignore_errors=True)
+                if item.resolve() in resolved_skip_dirs:
+                    continue
+                shutil.rmtree(item)
             else:
+                if item.name in skip_file_names:
+                    continue
                 item.unlink()
                 removed += 1
-        except PermissionError:
-            pass
-        except OSError:
-            pass
+        except (PermissionError, OSError) as exc:
+            print(f"[Video Studio] Cảnh báo: bỏ qua '{item}' khi dọn dẹp: {exc}", flush=True)
     return removed
 
 
 def clear_video_files() -> int:
-    """Xóa mọi file trong static/videos/ và static/uploads/ (giữ thư mục gốc và .gitkeep, an toàn Windows)."""
-    removed = _clear_dir_contents(VIDEOS_DIR)
-    _clear_dir_contents(UPLOADS_DIR)
+    """Xóa mọi file trong static/videos/ và static/uploads/ (giữ file/thư mục đang render, thư mục gốc và .gitkeep)."""
+    with _ACTIVE_LOCK:
+        active_dirs = {Path(p).resolve() for p in _ACTIVE_WORK_DIRS}
+        active_uploads = set(_ACTIVE_UPLOADS)
+    removed = _clear_dir_contents(VIDEOS_DIR, skip_dirs=active_dirs)
+    _clear_dir_contents(UPLOADS_DIR, skip_files=active_uploads)
     return removed
 
 
@@ -1660,8 +1972,10 @@ def _merge_clips_with_xfade(
 
 
 def _escape_ass_text(text: str) -> str:
-    """Escape sạch các ký tự đặc biệt `{`, `}`, `\\`, `\\n` trong lời chữ ASS."""
-    cleaned = (text or "").replace("\r", " ").replace("\n", " ")
+    """Chuẩn hóa NFC, bỏ ký tự ngoài BMP/emoji và escape sạch `{`, `}`, `\\`, `\\n` trong lời chữ ASS."""
+    normalized = unicodedata.normalize("NFC", text or "")
+    normalized = _NON_BMP_RE.sub("", normalized)
+    cleaned = normalized.replace("\r", " ").replace("\n", " ")
     cleaned = cleaned.replace("\\", " ")
     cleaned = cleaned.replace("{", "(").replace("}", ")")
     return " ".join(cleaned.split())
@@ -1713,6 +2027,13 @@ def _wrap_ass_lines(text: str, max_chars: int) -> str:
             cur_len = nxt
     if cur:
         lines.append(" ".join(cur))
+    if len(lines) > 3:
+        kept = lines[:3]
+        last_line = kept[2].rstrip(" .,:;!?")
+        if max_chars > 3 and len(last_line) > max_chars - 3:
+            last_line = last_line[: max_chars - 3].rstrip(" .,:;!?")
+        kept[2] = (last_line + "...") if last_line else "..."
+        return r"\N".join(kept)
     return r"\N".join(lines[:3])
 
 
@@ -1986,9 +2307,20 @@ def process_auto_edit_montage_sync(
     closing_title: str = "",
     voiceover_text: str = "",
     voice_gender: str = "female",
+    tts_engine: str | None = None,
+    warnings: list[str] | None = None,
 ) -> dict[str, Any]:
     """Pipeline đồng bộ dựng video Recap / Montage từ 2-15 clip (Bước 1 -> Bước 6). Gọi qua `asyncio.to_thread`."""
+    work_dir = Path(work_dir).resolve()
+    if bgm_path is not None:
+        bgm_path = Path(bgm_path).resolve()
+    if voiceover_path is not None:
+        voiceover_path = Path(voiceover_path).resolve()
+    _register_active_work_dir(work_dir)
+
     if len(clip_entries) < MIN_MONTAGE_CLIPS or len(clip_entries) > MAX_MONTAGE_CLIPS:
+        _cleanup_dir(work_dir)
+        _unregister_active_work_dir(work_dir)
         raise ValueError(f"Vui lòng chọn từ {MIN_MONTAGE_CLIPS} đến {MAX_MONTAGE_CLIPS} clip nguồn để ghép video.")
 
     aspect_key = aspect_ratio if aspect_ratio in ASPECT_PRESETS else "16:9"
@@ -2003,7 +2335,22 @@ def process_auto_edit_montage_sync(
     out_filename = f"auto_{stamp}_{short_id}.mp4"
     output_path = VIDEOS_DIR / out_filename
 
+    sem_acquired = False
+    job_warnings: list[str] = list(warnings or [])
     try:
+        if shutil.disk_usage(VIDEOS_DIR).free < 1024**3:
+            raise ValueError("Ổ đĩa còn dưới 1 GB dung lượng trống, hãy dọn bớt video cũ trước khi ghép.")
+
+        if not _FFMPEG_SEMAPHORE.acquire(timeout=_SEMAPHORE_TIMEOUT_SEC):
+            raise RuntimeError(_BUSY_ERROR_MSG)
+        sem_acquired = True
+
+        deadline = time.monotonic() + _MONTAGE_DEADLINE_SEC
+
+        def _check_deadline() -> None:
+            if time.monotonic() > deadline:
+                raise RuntimeError("Quá thời gian xử lý tổng (15 phút) khi ghép video Auto-Edit.")
+
         n_clips = len(clip_entries)
         print(
             f"[Auto-Edit] Bước 1: Chuẩn hóa {n_clips} clip về {target_w}x{target_h} ({aspect_key}), {clip_dur:.1f}s/clip, 30fps...",
@@ -2014,9 +2361,10 @@ def process_auto_edit_montage_sync(
         any_orig_audio = False
 
         for idx, (src_file, orig_name) in enumerate(clip_entries):
+            _check_deadline()
             norm_out = work_dir / f"norm_{idx:02d}.mp4"
             dur_i, kept_audio = _normalize_single_clip(
-                src_path=src_file,
+                src_path=Path(src_file).resolve(),
                 orig_label=orig_name,
                 clip_idx=idx,
                 total_clips=n_clips,
@@ -2034,6 +2382,7 @@ def process_auto_edit_montage_sync(
                 flush=True,
             )
 
+        _check_deadline()
         print(
             f"[Auto-Edit] Bước 2: Ghép nối {n_clips} clip với chuyển cảnh '{trans_key}' bằng filter script...",
             flush=True,
@@ -2051,6 +2400,17 @@ def process_auto_edit_montage_sync(
             flush=True,
         )
 
+        if voiceover_path is not None and voiceover_path.is_file() and voiceover_path.stat().st_size > 0:
+            try:
+                vo_dur = probe_audio_duration(voiceover_path)
+                if vo_dur > total_dur + 0.5:
+                    job_warnings.append(
+                        f"Giọng lồng tiếng ({vo_dur:.1f}s) dài hơn video ({total_dur:.1f}s) nên đã được cắt gọn theo độ dài video."
+                    )
+            except Exception as exc:  # noqa: BLE001
+                print(f"[Auto-Edit] Cảnh báo: không đo được thời lượng giọng lồng tiếng: {exc}", flush=True)
+
+        _check_deadline()
         titles_ass = work_dir / "titles.ass"
         has_titles = build_montage_titles_ass(
             play_res_x=target_w,
@@ -2068,6 +2428,7 @@ def process_auto_edit_montage_sync(
         else:
             print("[Auto-Edit] Bước 3: Không có tiêu đề tùy chọn -> bỏ qua bước tạo titles.ass.", flush=True)
 
+        _check_deadline()
         print(
             f"[Auto-Edit] Bước 4 & 5: Trộn âm thanh (bgm={bgm_path is not None}, voiceover={voiceover_path is not None}, orig={orig_mode}) & xuất MP4 H.264 yuv420p +faststart...",
             flush=True,
@@ -2097,7 +2458,11 @@ def process_auto_edit_montage_sync(
         if voiceover_path is not None:
             summary_tags.append("Lồng tiếng AI" + (" Nam" if voice_gender == "male" else " Nữ"))
 
-        model_tag = "auto_edit:edge-tts" if voiceover_path is not None else "auto_edit:montage"
+        if voiceover_path is not None:
+            engine_name = (tts_engine or "edge-tts").strip() or "edge-tts"
+            model_tag = f"auto_edit:{engine_name}"
+        else:
+            model_tag = "auto_edit:montage"
         print(
             f"[Auto-Edit] Bước 6: Hoàn tất '{out_filename}' ({final_dur}s) -> lưu lịch sử & dọn sạch thư mục tạm.",
             flush=True,
@@ -2112,6 +2477,7 @@ def process_auto_edit_montage_sync(
             "slides": summary_tags,
             "storyboard": None,
             "revision_history": [],
+            "warnings": job_warnings,
         }
     except Exception:
         try:
@@ -2120,4 +2486,9 @@ def process_auto_edit_montage_sync(
             pass
         raise
     finally:
-        _cleanup_dir(work_dir)
+        if sem_acquired:
+            _FFMPEG_SEMAPHORE.release()
+        try:
+            _cleanup_dir(work_dir)
+        finally:
+            _unregister_active_work_dir(work_dir)
