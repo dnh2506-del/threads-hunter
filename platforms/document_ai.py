@@ -1654,7 +1654,7 @@ def extract_document(
 
             # Tier 3: Groq Vision
             if groq_key:
-                model = "meta-llama/llama-4-scout-17b-16e-instruct"
+                model = "qwen/qwen3.8-27b"
                 rem_cd, cd_reason = _cooldown_remaining(model)
                 if rem_cd > 0:
                     errors.append(f"Groq: đang tạm nghỉ {int(round(rem_cd))}s ({cd_reason})")
