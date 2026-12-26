@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 import requests
 from dotenv import load_dotenv
@@ -149,12 +149,80 @@ _DOM_INSPECT_JS = """
   const canonical = (document.querySelector('link[rel="canonical"]')?.getAttribute('href') || '').trim();
   const htmlLang = ((document.documentElement && document.documentElement.lang) || '').trim();
   let missingAltCount = 0;
+  const missingAltSamples = [];
+  const seenMissingAltSample = new Set();
+  const allImageUrlSet = new Set();
+  const recordImageUrl = (raw) => {
+    const val = (raw || '').trim();
+    if (!val || val === '#' || val.toLowerCase().startsWith('data:') || val.toLowerCase().startsWith('blob:') || val.toLowerCase().startsWith('javascript:')) {
+      return;
+    }
+    try {
+      const u = new URL(val, location.href);
+      if (u.protocol === 'http:' || u.protocol === 'https:') {
+        allImageUrlSet.add(u.href);
+      }
+    } catch (e) {}
+  };
   for (const img of Array.from(document.images || [])) {
-    if (img.hasAttribute('alt')) continue;
+    const rawSrc = (img.getAttribute('src') || '').trim();
+    const imgSrc = (img.currentSrc || (rawSrc ? img.src : '') || rawSrc).trim();
+    recordImageUrl(imgSrc);
     const r = img.getBoundingClientRect();
     const st = window.getComputedStyle(img);
-    if (r.width <= 1 || r.height <= 1 || st.display === 'none' || st.visibility === 'hidden') continue;
+    if (r.width <= 1 || r.height <= 1 || st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') === 0) continue;
+    const ariaHidden = (img.getAttribute('aria-hidden') || '').toLowerCase() === 'true';
+    const roleAttr = (img.getAttribute('role') || '').toLowerCase();
+    if (ariaHidden || roleAttr === 'presentation' || Boolean(img.closest('[aria-hidden="true"]'))) continue;
+    const hasAltAttr = img.hasAttribute('alt');
+    const altVal = (img.getAttribute('alt') || '').trim();
+    if (hasAltAttr && altVal !== '') continue;
     missingAltCount += 1;
+    if (missingAltSamples.length < 10 && imgSrc && !imgSrc.toLowerCase().startsWith('data:') && !imgSrc.toLowerCase().startsWith('blob:')) {
+      if (!seenMissingAltSample.has(imgSrc)) {
+        seenMissingAltSample.add(imgSrc);
+        missingAltSamples.push(imgSrc);
+      }
+    }
+  }
+
+  // 1b. CSS background-image scan (large visible elements >= 100x100)
+  const cssBgImageSet = new Set();
+  const bgUrlRe = /url\\(\\s*(['"]?)(.*?)\\1\\s*\\)/gi;
+  const imgExtRe = /\\.(jpe?g|png|webp|gif)$/i;
+  for (const el of document.querySelectorAll('*')) {
+    const st = window.getComputedStyle(el);
+    const bi = st.backgroundImage || '';
+    if (!bi || bi === 'none' || !bi.includes('url(')) continue;
+    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') === 0) continue;
+    const r = el.getBoundingClientRect();
+    bgUrlRe.lastIndex = 0;
+    let m;
+    while ((m = bgUrlRe.exec(bi)) !== null) {
+      const rawUrl = (m[2] || '').trim();
+      if (!rawUrl || rawUrl.toLowerCase().startsWith('data:') || rawUrl.toLowerCase().startsWith('blob:')) continue;
+      try {
+        const u = new URL(rawUrl, location.href);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
+        if (!imgExtRe.test(u.pathname || '')) continue;
+        allImageUrlSet.add(u.href);
+        if (r.width >= 100 && r.height >= 100) {
+          cssBgImageSet.add(u.href);
+        }
+      } catch (e) {}
+    }
+  }
+  const cssBgImages = Array.from(cssBgImageSet);
+  const allImageUrls = Array.from(allImageUrlSet);
+
+  // 1c. JSON-LD Structured Data blocks
+  const jsonLdRaw = [];
+  for (const s of document.querySelectorAll('script[type]')) {
+    if (jsonLdRaw.length >= 30) break;
+    const t = (s.getAttribute('type') || '').toLowerCase().split(';')[0].trim();
+    if (t === 'application/ld+json') {
+      jsonLdRaw.push((s.textContent || '').trim());
+    }
   }
 
   const scrollWidth = document.documentElement ? document.documentElement.scrollWidth : 0;
@@ -173,25 +241,26 @@ _DOM_INSPECT_JS = """
     return false;
   };
 
+  const isRealEl = (node) => Boolean(node && node !== document.body && node !== document.documentElement);
+
   const detectZone = (el) => {
-    if (el.closest('footer, [role="contentinfo"], [id*="footer" i], [class*="footer" i]')) {
+    if (isRealEl(el.closest('footer, [role="contentinfo"], [data-elementor-type="footer"], .elementor-location-footer, .site-footer, #site-footer, .main-footer, #main-footer, .page-footer, .footer, #footer, #colophon'))) {
       return 'Footer';
     }
-    if (el.closest('header, nav, [role="banner"], [role="navigation"], [id*="header" i], [class*="navbar" i], [class*="main-menu" i], [class*="top-bar" i]')) {
+    if (isRealEl(el.closest('header, nav, [role="banner"], [role="navigation"], [data-elementor-type="header"], .elementor-location-header, .site-header, #site-header, #header, [class*="navbar" i], [class*="main-menu" i], [class*="top-bar" i]'))) {
       return 'Header / Menu';
     }
     const cls = typeof el.className === 'string' ? el.className : '';
     if (
       hasFixedAncestor(el) ||
       /(?:float|floating|fixed-btn|fab|back-to-top|scroll-top|hotline-bar|contact-fixed)/i.test(cls) ||
-      el.closest('[class*="float" i], [class*="back-to-top" i], [class*="scroll-top" i], [class*="fixed-contact" i]')
+      isRealEl(el.closest('[class*="float" i], [class*="back-to-top" i], [class*="scroll-top" i], [class*="fixed-contact" i]'))
     ) {
       return 'Nút nổi';
     }
     const rect = el.getBoundingClientRect();
     const absTop = rect.top + (window.scrollY || 0);
     if (absTop >= 0 && absTop < 130) return 'Header / Menu';
-    if (docHeight > 1000 && absTop > docHeight - 360) return 'Footer';
     return 'Thân trang';
   };
 
@@ -266,6 +335,7 @@ _DOM_INSPECT_JS = """
 
   // 2. Dead links & empty buttons (100% full scan, no 5-item cap)
   const deadLinksList = [];
+  const missingHrefLinksList = [];
   const seenDeadEl = new Set();
   const orderedAnchors = [
     ...document.querySelectorAll('header a, nav a, footer a, a[class*="social" i], [class*="social" i] a'),
@@ -275,8 +345,6 @@ _DOM_INSPECT_JS = """
   for (const a of orderedAnchors) {
     if (seenDeadEl.has(a)) continue;
     seenDeadEl.add(a);
-
-    if (!a.hasAttribute('href')) continue;
 
     const rect = a.getBoundingClientRect();
     const style = window.getComputedStyle(a);
@@ -310,6 +378,24 @@ _DOM_INSPECT_JS = """
       a.hasAttribute('aria-controls') ||
       hasValidOnclick
     ) {
+      continue;
+    }
+
+    if (!a.hasAttribute('href')) {
+      if (a.id || a.hasAttribute('name')) continue;
+      if (a.hasAttribute('aria-haspopup') || a.hasAttribute('aria-expanded')) continue;
+      const isSocial =
+        /(?:social|facebook|twitter|youtube|instagram|tiktok|zalo|linkedin|pinterest|telegram|whatsapp|messenger)/i.test(selfCls) ||
+        isRealEl(a.closest('[class*="social" i]'));
+      const isButtonLike =
+        role === 'button' ||
+        /(?:^|\\s|[-_])(btn|button|cta)(?:$|\\s|[-_])/i.test(selfCls) ||
+        (Boolean(a.querySelector('svg, i, img')) && rect.width >= 16 && rect.height >= 16 && (style.cursor === 'pointer' || a.hasAttribute('target')));
+      if (isSocial || isButtonLike) {
+        const zone = detectZone(a);
+        const label = getAnchorLabel(a);
+        missingHrefLinksList.push(`[${zone}] ${label} (thiếu href)`);
+      }
       continue;
     }
 
@@ -443,8 +529,12 @@ _DOM_INSPECT_JS = """
     brokenImages,
     deadLinksCount: deadLinksList.length,
     deadLinksList,
+    missingHrefLinksList,
     emptyPrices,
     navLinks,
+    cssBgImages,
+    allImageUrls,
+    jsonLdRaw,
     seo: {
       title,
       meta_description: metaDesc,
@@ -457,6 +547,7 @@ _DOM_INSPECT_JS = """
       canonical,
       html_lang: htmlLang,
       missing_alt_count: missingAltCount,
+      missing_alt_samples: missingAltSamples,
     },
     scrollWidth,
     innerWidth,
@@ -1196,6 +1287,107 @@ def _audit_website_impl(normalized_url: str, aid: str) -> dict[str, Any]:
     )
 
 
+_BUSINESS_SCHEMA_TYPES = {
+    "Organization",
+    "LocalBusiness",
+    "TravelAgency",
+    "Corporation",
+    "Store",
+}
+
+
+def _find_non_seo_image_urls(urls: list[str]) -> list[str]:
+    """Lọc URL ảnh có tên file (sau khi decode URL) chứa ký tự ngoài ASCII, khoảng trắng hoặc ký tự lạ."""
+    bad: list[str] = []
+    seen: set[str] = set()
+    for raw_url in urls:
+        url = (raw_url or "").strip()
+        if not url or url in seen:
+            continue
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in ("http", "https"):
+            continue
+        decoded_path = unquote(parsed.path or "")
+        filename = decoded_path.rsplit("/", 1)[-1]
+        if not filename:
+            continue
+        has_non_ascii = any(ord(c) > 127 for c in filename)
+        has_space = any(c.isspace() for c in filename)
+        has_unusual = bool(re.search(r"[^A-Za-z0-9._\-]", filename))
+        if has_non_ascii or has_space or has_unusual:
+            seen.add(url)
+            if unquote(url) != url:
+                bad.append(f'{url} (tên file: "{filename}")')
+            else:
+                bad.append(url)
+    return bad
+
+
+def _analyze_json_ld(raw_blocks: list[str]) -> dict[str, Any]:
+    """Parse an toàn toàn bộ thẻ JSON-LD (hỗ trợ cả @graph và object đơn)."""
+    valid_count = 0
+    invalid_count = 0
+    types: list[str] = []
+    seen_types: set[str] = set()
+    website_nodes = 0
+    website_has_desc = False
+
+    def _norm_type(val: str) -> str:
+        t = val.strip()
+        if "/" in t:
+            t = t.rsplit("/", 1)[-1]
+        if "#" in t:
+            t = t.rsplit("#", 1)[-1]
+        return t
+
+    def _visit(node: Any) -> None:
+        nonlocal website_nodes, website_has_desc
+        if isinstance(node, list):
+            for item in node:
+                _visit(item)
+            return
+        if not isinstance(node, dict):
+            return
+        raw_t = node.get("@type")
+        node_types: list[str] = []
+        if isinstance(raw_t, str) and raw_t.strip():
+            node_types = [_norm_type(raw_t)]
+        elif isinstance(raw_t, list):
+            node_types = [_norm_type(x) for x in raw_t if isinstance(x, str) and x.strip()]
+        for t in node_types:
+            if t and t not in seen_types:
+                seen_types.add(t)
+                types.append(t)
+        if "WebSite" in node_types:
+            website_nodes += 1
+            desc = node.get("description")
+            if isinstance(desc, str) and desc.strip():
+                website_has_desc = True
+        graph = node.get("@graph")
+        if isinstance(graph, list):
+            for g in graph:
+                _visit(g)
+
+    for block in raw_blocks or []:
+        if not isinstance(block, str) or not block.strip():
+            continue
+        try:
+            data = json.loads(block)
+        except (json.JSONDecodeError, TypeError, ValueError):
+            invalid_count += 1
+            continue
+        valid_count += 1
+        _visit(data)
+
+    return {
+        "valid_count": valid_count,
+        "invalid_count": invalid_count,
+        "types": types,
+        "has_business_schema": any(t in _BUSINESS_SCHEMA_TYPES for t in types),
+        "website_description_empty": website_nodes > 0 and not website_has_desc,
+    }
+
+
 def _build_audit_report(
     *,
     normalized_url: str,
@@ -1283,11 +1475,18 @@ def _build_audit_report(
     seo = desktop_dom.get("seo") or {}
 
     # Merge dead links across Desktop & Mobile (preserving order, deduplicated)
-    dead_links_all = list(
+    # Tách riêng classic_dead_links và missing_href_links để KHÔNG trừ thêm điểm cho link thiếu href
+    classic_dead_links = list(
         dict.fromkeys(
             (desktop_dom.get("deadLinksList") or []) + (mobile_dom.get("deadLinksList") or [])
         )
     )
+    missing_href_links = list(
+        dict.fromkeys(
+            (desktop_dom.get("missingHrefLinksList") or []) + (mobile_dom.get("missingHrefLinksList") or [])
+        )
+    )
+    dead_links_all = list(dict.fromkeys(classic_dead_links + missing_href_links))
     dead_links_count = len(dead_links_all)
 
     # Merge empty price elements across Desktop & Mobile
@@ -1494,7 +1693,8 @@ def _build_audit_report(
                 items=_cap_items(dead_links_all, limit=30, unit="nút"),
             )
         )
-        score -= min(6, 2 * dead_links_count)
+        if classic_dead_links:
+            score -= min(6, 2 * len(classic_dead_links))
     else:
         passed.append(
             _make_finding(
@@ -1657,16 +1857,95 @@ def _build_audit_report(
     if not (seo.get("html_lang") or "").strip():
         seo_minor.append("Thiếu thuộc tính lang trên thẻ <html> (ví dụ lang=\"vi\").")
         score -= 1
-    missing_alt = int(seo.get("missing_alt_count") or 0)
-    if missing_alt > 0:
-        seo_minor.append(f"Có {missing_alt} ảnh hiển thị thiếu thuộc tính alt (ảnh thiếu mô tả với SEO ảnh và trình đọc màn hình).")
-        score -= 2
     if seo_minor:
         warning.append(
             _make_finding(
                 title="Thiếu một số thẻ SEO/khả năng truy cập cơ bản",
                 impact="Bổ sung các thẻ sau giúp Google hiểu trang tốt hơn và cải thiện khả năng truy cập.",
                 items=seo_minor,
+            )
+        )
+
+    # Rule missing_alt_count (1 rule duy nhất, tính cả thiếu alt lẫn alt="", giữ nguyên -2 điểm)
+    missing_alt = int(seo.get("missing_alt_count") or 0)
+    if missing_alt > 0:
+        missing_alt_samples = [
+            str(u).strip() for u in (seo.get("missing_alt_samples") or []) if str(u).strip()
+        ][:10]
+        alt_items = list(missing_alt_samples)
+        if missing_alt > len(missing_alt_samples) and missing_alt_samples:
+            alt_items.append(f"...và {missing_alt - len(missing_alt_samples)} ảnh khác")
+        warning.append(
+            _make_finding(
+                title=f"Có {missing_alt} ảnh hiển thị thiếu thuộc tính alt hoặc có alt rỗng",
+                impact='Thiếu mô tả alt ảnh hưởng SEO hình ảnh và trình đọc màn hình. Lưu ý: alt="" hợp lệ với ảnh trang trí thuần túy, còn logo và ảnh nội dung cần có alt mô tả chứa từ khóa.',
+                items=alt_items,
+            )
+        )
+        score -= 2
+
+    # --- SEO bổ sung (chỉ Warning, KHÔNG trừ điểm) ---
+    css_bg_images = list(
+        dict.fromkeys(
+            (desktop_dom.get("cssBgImages") or []) + (mobile_dom.get("cssBgImages") or [])
+        )
+    )
+    seo["css_bg_image_count"] = len(css_bg_images)
+    if len(css_bg_images) >= 5:
+        warning.append(
+            _make_finding(
+                title=f"Phát hiện {len(css_bg_images)} ảnh lớn nhúng qua CSS background-image",
+                impact="Ảnh nhúng qua CSS background-image không có thuộc tính alt và khó được Google Images lập chỉ mục. Với ảnh nội dung (sản phẩm, tour, banner chính), nên chuyển sang thẻ <img> có alt mô tả rõ ràng.",
+                items=_cap_items(css_bg_images, limit=10, unit="ảnh"),
+            )
+        )
+
+    all_image_urls = list(
+        dict.fromkeys(
+            (desktop_dom.get("allImageUrls") or []) + (mobile_dom.get("allImageUrls") or [])
+        )
+    )
+    bad_img_filenames = _find_non_seo_image_urls(all_image_urls)
+    seo["non_seo_image_filename_count"] = len(bad_img_filenames)
+    if bad_img_filenames:
+        warning.append(
+            _make_finding(
+                title=f"Phát hiện {len(bad_img_filenames)} URL ảnh có tên file chưa chuẩn SEO",
+                impact="Tên file ảnh chứa ký tự ngoài ASCII (tiếng Việt có dấu), khoảng trắng hoặc ký tự đặc biệt dễ gây lỗi mã hóa URL và giảm khả năng SEO hình ảnh. Nên đổi sang tên file không dấu nối bằng dấu gạch ngang (-).",
+                items=_cap_items(bad_img_filenames, limit=10, unit="ảnh"),
+            )
+        )
+
+    schema_info = _analyze_json_ld(desktop_dom.get("jsonLdRaw") or [])
+    seo["schema_types"] = schema_info["types"]
+    seo["has_json_ld"] = schema_info["valid_count"] > 0
+    if schema_info["valid_count"] == 0:
+        schema_err_items = (
+            ["Phát hiện khối JSON-LD nhưng cú pháp JSON không hợp lệ."]
+            if schema_info["invalid_count"] > 0
+            else []
+        )
+        warning.append(
+            _make_finding(
+                title="Thiếu dữ liệu có cấu trúc (Structured Data - Schema JSON-LD)",
+                impact='Trang chưa có thẻ <script type="application/ld+json"> hợp lệ giúp Google hiểu rõ thực thể doanh nghiệp và hiển thị Rich Results. Hãy bổ sung tối thiểu schema WebSite và Organization/LocalBusiness.',
+                items=schema_err_items,
+            )
+        )
+    elif (not schema_info["has_business_schema"]) or schema_info["website_description_empty"]:
+        existing_types_str = ", ".join(schema_info["types"]) if schema_info["types"] else "(không xác định)"
+        schema_items = [f"Các @type hiện có: {existing_types_str}"]
+        if not schema_info["has_business_schema"]:
+            schema_items.append(
+                "Thiếu schema thực thể doanh nghiệp (Organization, LocalBusiness, TravelAgency, Corporation hoặc Store)."
+            )
+        if schema_info["website_description_empty"]:
+            schema_items.append("Thiếu mô tả WebSite.description (hiện đang rỗng).")
+        warning.append(
+            _make_finding(
+                title="Dữ liệu có cấu trúc (Schema JSON-LD) chưa đầy đủ",
+                impact="Bổ sung đầy đủ schema thực thể doanh nghiệp và mô tả WebSite.description giúp công cụ tìm kiếm nhận diện thương hiệu và nội dung trang chính xác hơn.",
+                items=schema_items,
             )
         )
 
@@ -1952,7 +2231,9 @@ _AI_ERR_BODY_LIMIT = 8 * 1024
 _MODEL_COOLDOWN_UNTIL: dict[str, float] = {}
 _MODEL_COOLDOWN_LOCK = threading.Lock()
 _DEFAULT_COOLDOWN_S = 60.0
-_GROQ_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+_GROQ_VISION_MODEL = "qwen/qwen3.8-27b"
+_VISION_TOTAL_BUDGET_S = 85.0
+_VISION_TIER_TIMEOUT_S = 20.0
 
 
 def _cooldown_remaining(model: str) -> float:
@@ -1981,16 +2262,18 @@ def _read_limited(resp: requests.Response, limit: int, deadline: float) -> bytes
 def _post_json_limited(
     endpoint: str, payload: dict[str, Any], headers: dict[str, str], deadline: float
 ) -> dict[str, Any]:
-    """POST có stream: chặn server trả chậm nhỏ giọt, giới hạn 2 MB, tôn trọng deadline tổng."""
+    """POST có stream: chặn server trả chậm nhỏ giọt, giới hạn 2 MB, tôn trọng deadline của tầng."""
     remaining = deadline - time.monotonic()
     if remaining <= 1.0:
-        raise requests.Timeout("hết ngân sách thời gian tổng")
+        raise requests.Timeout("hết ngân sách thời gian")
+    connect_timeout = max(1.0, min(8.0, remaining))
+    read_timeout = max(1.0, remaining)
     resp = requests.post(
         endpoint,
         json=payload,
         headers=headers,
         stream=True,
-        timeout=(8, max(1.0, min(35.0, remaining))),
+        timeout=(connect_timeout, read_timeout),
     )
     try:
         if resp.status_code >= 400:
@@ -2053,7 +2336,7 @@ def run_visual_review(audit_id: str, url: str = "") -> dict[str, Any]:
 
 
 def _run_visual_review_impl(audit_id: str, url: str) -> dict[str, Any]:
-    deadline = time.monotonic() + 60.0
+    total_deadline = time.monotonic() + _VISION_TOTAL_BUDGET_S
     load_dotenv(override=True)
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if "your_gemini" in gemini_key.lower():
@@ -2094,7 +2377,8 @@ def _run_visual_review_impl(audit_id: str, url: str) -> dict[str, Any]:
     codes: list[int] = []
 
     def try_model(model: str, call: Any) -> dict[str, Any] | None:
-        if time.monotonic() >= deadline - 1.0:
+        now = time.monotonic()
+        if now >= total_deadline - 1.0:
             codes.append(504)
             errors.append(f"{model}: hết ngân sách thời gian tổng")
             return None
@@ -2103,8 +2387,9 @@ def _run_visual_review_impl(audit_id: str, url: str) -> dict[str, Any]:
             codes.append(429)
             errors.append(f"{model}: đang chờ hết giới hạn 429 (~{int(wait)}s)")
             return None
+        tier_deadline = min(total_deadline, now + _VISION_TIER_TIMEOUT_S)
         try:
-            return _normalize_visual_review(call(), model)
+            return _normalize_visual_review(call(tier_deadline), model)
         except Exception as exc:  # noqa: BLE001
             code, msg = _describe_http_error(model, exc)
             if code == 429:
@@ -2131,9 +2416,9 @@ def _run_visual_review_impl(audit_id: str, url: str) -> dict[str, Any]:
         }
 
         def make_gemini_call(model: str) -> Any:
-            def call() -> dict[str, Any]:
+            def call(tier_deadline: float) -> dict[str, Any]:
                 endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                body = _post_json_limited(endpoint, gemini_payload, gemini_headers, deadline)
+                body = _post_json_limited(endpoint, gemini_payload, gemini_headers, tier_deadline)
                 candidates = body.get("candidates") or []
                 if not candidates:
                     raise RuntimeError("không trả về nội dung")
@@ -2156,14 +2441,14 @@ def _run_visual_review_impl(audit_id: str, url: str) -> dict[str, Any]:
         return content
 
     def make_openai_call(endpoint: str, key: str, model: str) -> Any:
-        def call() -> dict[str, Any]:
+        def call(tier_deadline: float) -> dict[str, Any]:
             payload = {
                 "model": model,
                 "temperature": 0.2,
                 "messages": [{"role": "user", "content": openai_style_content()}],
             }
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
-            body = _post_json_limited(endpoint, payload, headers, deadline)
+            body = _post_json_limited(endpoint, payload, headers, tier_deadline)
             choices = body.get("choices") or []
             if not choices:
                 raise RuntimeError("không trả về nội dung")
